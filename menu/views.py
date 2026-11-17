@@ -12,6 +12,7 @@ from django.views.decorators.csrf import csrf_exempt
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.utils import timezone
+from django.utils.text import slugify
 from django.db.models import F, Q, Sum, Count, Prefetch
 from decimal import Decimal
 import csv
@@ -86,26 +87,74 @@ def handle_access_denied(view_func):
 RESTAURANT_TIME_ZONE = ZoneInfo('Pacific/Apia')
 
 
-# Menu showcase on the landing page. Each tab picks up the staff panel category
-# whose name contains its keyword, so prices and items stay in sync with what
-# staff edit in Menu Management.
+# Menu showcase on the landing page. Every staff panel category with available
+# items gets a tab, in the staff panel's order, so prices and items stay in sync
+# with Menu Management. Categories whose name contains one of these keywords get
+# a fixed key, label and icon (the 'hot-deals' key also switches on the deal
+# card layout); everything else uses the category's own name.
 LANDING_MENU_SECTIONS = [
     {'key': 'hot-deals', 'keyword': 'deal', 'label': 'Hot Deals', 'icon': 'fa-fire'},
     {'key': 'combos', 'keyword': 'combo', 'label': 'Combos', 'icon': 'fa-box-open'},
     {'key': 'meals', 'keyword': 'meal', 'label': 'Meals', 'icon': 'fa-burger'},
 ]
 
+# Font Awesome icon for other categories, picked by a word in the name.
+LANDING_MENU_ICONS = [
+    ('burger', 'fa-burger'),
+    ('chicken', 'fa-drumstick-bite'),
+    ('wing', 'fa-drumstick-bite'),
+    ('fish', 'fa-fish'),
+    ('seafood', 'fa-fish'),
+    ('side', 'fa-bowl-food'),
+    ('fries', 'fa-bowl-food'),
+    ('starter', 'fa-bowl-food'),
+    ('appetizer', 'fa-bowl-food'),
+    ('salad', 'fa-leaf'),
+    ('vegan', 'fa-leaf'),
+    ('vegetarian', 'fa-leaf'),
+    ('kid', 'fa-child'),
+    ('dessert', 'fa-ice-cream'),
+    ('sweet', 'fa-ice-cream'),
+    ('shake', 'fa-ice-cream'),
+    ('coffee', 'fa-mug-hot'),
+    ('hot drink', 'fa-mug-hot'),
+    ('drink', 'fa-glass-water'),
+    ('beverage', 'fa-glass-water'),
+    ('juice', 'fa-glass-water'),
+    ('breakfast', 'fa-egg'),
+    ('pizza', 'fa-pizza-slice'),
+    ('hot dog', 'fa-hotdog'),
+    ('extra', 'fa-plus'),
+]
+LANDING_MENU_DEFAULT_ICON = 'fa-utensils'
+
+
+def _landing_section_for(category, used_keys):
+    """Key, label and icon for one category's tab on the landing page."""
+    name = category.name.lower()
+    for section in LANDING_MENU_SECTIONS:
+        if section['keyword'] in name and section['key'] not in used_keys:
+            return {k: v for k, v in section.items() if k != 'keyword'}
+
+    icon = next((icon for word, icon in LANDING_MENU_ICONS if word in name), LANDING_MENU_DEFAULT_ICON)
+    base_key = slugify(category.name) or f'category-{category.pk}'
+    key = base_key if base_key not in used_keys else f'{base_key}-{category.pk}'
+    return {'key': key, 'label': category.name, 'icon': icon}
+
 
 def index(request):
     """Show the public Burger Bills website without ordering entry points."""
+    available_items = MenuItem.objects.filter(is_available=True)
+    categories = Category.objects.prefetch_related(Prefetch('items', queryset=available_items))
     menu_sections = []
-    for section in LANDING_MENU_SECTIONS:
-        category = Category.objects.filter(name__icontains=section['keyword']).first()
-        if not category:
+    used_keys = set()
+    for category in categories:
+        items = list(category.items.all())
+        if not items:
             continue
-        items = list(category.items.filter(is_available=True))
-        if items:
-            menu_sections.append({**section, 'category': category, 'items': items})
+        section = _landing_section_for(category, used_keys)
+        used_keys.add(section['key'])
+        menu_sections.append({**section, 'category': category, 'items': items})
     with timezone.override(RESTAURANT_TIME_ZONE):
         return render(request, 'menu/index.html', {
             'menu_sections': menu_sections,

@@ -30,7 +30,21 @@
             if (!active) panels[i].classList.remove('is-revealed');
         });
         if (focus) tabs[index].focus();
+        keepTabVisible(tabs[index]);
         if (inView) reveal(panels[index]);
+    }
+
+    // On phones the tabs are one swipeable row; slide the chosen tab into view
+    // without moving the page itself.
+    function keepTabVisible(tab) {
+        if (tablist.scrollWidth <= tablist.clientWidth) return;
+        const left = tab.offsetLeft - tablist.offsetLeft;
+        const right = left + tab.offsetWidth;
+        if (left < tablist.scrollLeft) {
+            tablist.scrollLeft = left - 20;
+        } else if (right > tablist.scrollLeft + tablist.clientWidth) {
+            tablist.scrollLeft = right - tablist.clientWidth + 20;
+        }
     }
 
     tabs.forEach((tab, i) => {

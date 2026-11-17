@@ -1309,14 +1309,30 @@ body > .footer {
 }
 
 @media (max-width: 560px) {
-    /* Three equal tiles so all tabs fit on one row on phones. */
-    .menu-tabs { display: grid; grid-template-columns: repeat(3, 1fr); gap: .5rem; }
+    /* One swipeable row of tiles so any number of categories fits on phones. */
+    .menu-tabs {
+        flex-wrap: nowrap;
+        gap: .5rem;
+        margin-left: -1.25rem;
+        margin-right: -1.25rem;
+        padding: .6rem 1.25rem .2rem;
+        scroll-padding-inline: 1.25rem;
+        overflow-x: auto;
+        scroll-snap-type: x proximity;
+        scrollbar-width: none;
+        -webkit-overflow-scrolling: touch;
+    }
+    .menu-tabs::-webkit-scrollbar { display: none; }
     .menu-tabs[hidden] { display: none; }
     .menu-tab {
         position: relative;
+        flex: 0 0 auto;
+        min-width: 6.4rem;
+        scroll-snap-align: start;
         flex-direction: column;
         gap: .35rem;
-        padding: .8rem .4rem .7rem;
+        padding: .8rem .7rem .7rem;
+        white-space: nowrap;
         border-radius: 14px;
         font-size: .64rem;
         letter-spacing: .08em;

@@ -44,11 +44,13 @@ class LandingPageTests(TestCase):
 		self.assertNotContains(response, 'href="/admin/')
 		self.assertNotContains(response, 'href="/table/')
 
-	def test_root_shows_hot_deals_combos_and_meals_from_menu(self):
+	def test_root_shows_every_menu_category_with_available_items(self):
 		deals = Category.objects.create(name="New & Hot Deals", order=0)
 		combos = Category.objects.create(name="Combos", order=1)
 		meals = Category.objects.create(name="Meal", order=2)
 		burgers = Category.objects.create(name="Burgers", order=3)
+		drinks = Category.objects.create(name="Cold Drinks", order=4)
+		Category.objects.create(name="Empty Category", order=5)
 		MenuItem.objects.create(category=deals, name="Fiafia Meal", description="Deal", price="17.00")
 		MenuItem.objects.create(category=combos, name="Share Box", description="Box", price="140.00")
 		MenuItem.objects.create(
@@ -57,6 +59,7 @@ class LandingPageTests(TestCase):
 		)
 		MenuItem.objects.create(category=meals, name="Sold Out Meal", description="Meal", price="9.00", is_available=False)
 		MenuItem.objects.create(category=burgers, name="Plain Burger", description="Burger", price="8.00")
+		MenuItem.objects.create(category=drinks, name="Lemonade", description="Cold", price="4.00")
 
 		response = self.client.get(reverse("index"))
 
@@ -64,12 +67,18 @@ class LandingPageTests(TestCase):
 		self.assertContains(response, "Share Box")
 		self.assertContains(response, "Fish &amp; Chips")
 		self.assertContains(response, "$17.50")
+		self.assertContains(response, "Plain Burger")
+		self.assertContains(response, "Lemonade")
 		self.assertNotContains(response, "Sold Out Meal")
-		self.assertNotContains(response, "Plain Burger")
+		self.assertNotContains(response, "Empty Category")
+		sections = response.context["menu_sections"]
 		self.assertEqual(
-			[section["key"] for section in response.context["menu_sections"]],
-			["hot-deals", "combos", "meals"],
+			[section["key"] for section in sections],
+			["hot-deals", "combos", "meals", "burgers", "cold-drinks"],
 		)
+		self.assertEqual(sections[3]["icon"], "fa-burger")
+		self.assertEqual(sections[4]["label"], "Cold Drinks")
+		self.assertEqual(sections[4]["icon"], "fa-glass-water")
 
 
 class OrderItemTests(TestCase):
