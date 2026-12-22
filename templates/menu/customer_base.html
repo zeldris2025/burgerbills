@@ -203,6 +203,7 @@
         }
     </style>
     {% block extra_css %}{% endblock %}
+    {% if not staff_receipt %}{% include 'menu/_analytics.html' %}{% endif %}
 </head>
 <body>
     <!-- Clean header for customers - no login button -->

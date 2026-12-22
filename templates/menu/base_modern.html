@@ -17,6 +17,7 @@
     <link rel="stylesheet" href="{% static 'css/style.css' %}">
     
     {% block extra_css %}{% endblock %}
+    {% include 'menu/_analytics.html' %}
 </head>
 <body {% block body_attrs %}{% endblock %} data-table="{{ table.number }}">
     <div class="wrapper">

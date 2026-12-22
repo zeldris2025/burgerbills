@@ -1,0 +1,16 @@
+{% comment %}
+Google Analytics (GA4) for customer-facing pages only. Do not include it on staff,
+manager or marketing pages. Only runs on the live domain, so local testing is not counted.
+{% endcomment %}
+<script>
+if (/(^|\.)burgerbills\.ws$/.test(location.hostname)) {
+    window.dataLayer = window.dataLayer || [];
+    function gtag(){dataLayer.push(arguments);}
+    gtag('js', new Date());
+    gtag('config', 'G-EMG71335WW');
+    var gaScript = document.createElement('script');
+    gaScript.async = true;
+    gaScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-EMG71335WW';
+    document.head.appendChild(gaScript);
+}
+</script>

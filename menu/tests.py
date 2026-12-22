@@ -690,3 +690,38 @@ class MenuTransferAdminTests(TestCase):
 		response = self.client.get(reverse("admin:menu_menuitem_import"))
 
 		self.assertEqual(response.status_code, 403)
+
+
+class AnalyticsTests(TestCase):
+	tag = "gtag/js?id=G-EMG71335WW"
+
+	def test_public_pages_are_tracked(self):
+		for name in ("index", "about", "location", "how_to_order"):
+			with self.subTest(page=name):
+				self.assertContains(self.client.get(reverse(name)), self.tag, count=1)
+
+	def test_table_menu_is_tracked_only_after_token_is_removed(self):
+		table = Table.objects.create(number=901)
+		url = reverse("table_menu", args=[table.number])
+		response = self.client.get(url, {"access": str(table.qr_access_token)})
+
+		self.assertRedirects(response, url, fetch_redirect_response=False)
+		self.assertContains(self.client.get(url), self.tag, count=1)
+
+	def test_staff_pages_are_not_tracked(self):
+		user = get_user_model().objects.create_superuser("boss", password="test-pass")
+		order = Order.objects.create(table=Table.objects.create(number=902))
+		for name in ("staff_login", "manager_login", "marketing_login"):
+			with self.subTest(page=name):
+				self.assertNotContains(self.client.get(reverse(name)), self.tag)
+
+		self.client.force_login(user)
+		for url in (
+			reverse("staff_panel"),
+			reverse("manager_panel"),
+			reverse("marketing_panel"),
+			reverse("dashboard"),
+			reverse("staff_order_receipt", args=[order.id]),
+		):
+			with self.subTest(page=url):
+				self.assertNotContains(self.client.get(url), self.tag)
