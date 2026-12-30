@@ -458,6 +458,99 @@ class OrderCompletionAlertTests(TestCase):
 		self.assertContains(response, "navigator.vibrate([400, 150, 400, 150, 600])")
 
 
+class PayAtCounterWorkflowTests(TestCase):
+	def setUp(self):
+		self.table = Table.objects.create(number=93)
+		self.order = Order.objects.create(order_number="ORD-PAY", table=self.table, total_amount="12.00")
+		OrderItem.objects.create(order=self.order, menu_item=None, quantity=1, unit_price="12.00")
+		self.staff = get_user_model().objects.create_user(username="cashier", password="password", is_staff=True)
+
+	def submit(self):
+		self.client.get(reverse("table_menu", args=[self.table.number]), {"access": str(self.table.qr_access_token)})
+		response = self.client.post(
+			reverse("submit_order", args=[self.table.number]), "{}", content_type="application/json",
+		)
+		self.order.refresh_from_db()
+		return response
+
+	def set_status(self, status, url_name="staff_update_status"):
+		response = self.client.post(
+			reverse(url_name, args=[self.order.pk]), {"status": status}, content_type="application/json",
+		)
+		self.order.refresh_from_db()
+		return response
+
+	def pay(self):
+		response = self.client.post(reverse("staff_mark_paid", args=[self.order.pk]))
+		self.order.refresh_from_db()
+		return response
+
+	def alarm_ids(self, url_name):
+		return [order["id"] for order in self.client.get(reverse(url_name)).json()["new_orders"]]
+
+	def test_full_workflow(self):
+		self.assertTrue(self.submit().json()["success"])
+		self.assertEqual(self.order.status, "confirmed")
+		status_url = reverse("order_status", args=[self.table.number, self.order.pk])
+		self.assertContains(self.client.get(status_url), "Please come to the counter to pay $12.00.")
+
+		self.client.force_login(self.staff)
+		self.assertContains(self.client.get(reverse("staff_panel")), f"markPaid({self.order.pk}, this)")
+		self.assertNotContains(self.client.get(reverse("kitchen_panel")), "ORD-PAY")
+		self.assertEqual(self.alarm_ids("staff_new_orders"), [self.order.pk])
+		self.assertEqual(self.alarm_ids("kitchen_new_orders"), [])
+
+		self.assertEqual(self.pay().status_code, 200)
+		self.assertEqual(self.order.status, "preparing")
+		self.assertIsNotNone(self.order.paid_at)
+		self.assertContains(self.client.get(status_url), "Payment received.")
+		self.assertEqual(self.alarm_ids("staff_new_orders"), [])
+		self.assertEqual(self.alarm_ids("kitchen_new_orders"), [self.order.pk])
+		ready_button = f"updateOrderStatus({self.order.pk}, 'ready', this)"
+		self.assertContains(self.client.get(reverse("staff_panel")), ready_button)
+		self.assertContains(self.client.get(reverse("kitchen_panel")), ready_button)
+
+		self.assertEqual(self.set_status("ready").status_code, 200)
+		self.assertEqual(self.order.status, "ready")
+		self.assertEqual(self.set_status("completed").status_code, 200)
+		self.assertIsNotNone(self.order.completed_at)
+
+	def test_unpaid_order_cannot_skip_payment(self):
+		self.submit()
+		self.client.force_login(self.staff)
+		for url_name in ("staff_update_status", "update_order_status"):
+			for status in ("preparing", "ready", "completed"):
+				self.assertEqual(self.set_status(status, url_name).status_code, 409)
+				self.assertEqual(self.order.status, "confirmed")
+		self.assertEqual(self.set_status("cancelled").status_code, 200)
+		self.assertEqual(self.pay().status_code, 409)
+		self.assertEqual(self.order.status, "cancelled")
+
+	def test_paying_twice_keeps_first_payment(self):
+		self.submit()
+		self.client.force_login(self.staff)
+		self.pay()
+		paid_at = self.order.paid_at
+		self.assertEqual(self.pay().status_code, 409)
+		self.assertEqual(self.order.paid_at, paid_at)
+
+	def test_stale_change_does_not_overwrite_another_screen(self):
+		self.submit()
+		stale = Order.objects.get(pk=self.order.pk)
+		self.assertTrue(self.order.move_to("cancelled"))
+		self.assertFalse(stale.mark_paid())
+		self.order.refresh_from_db()
+		self.assertEqual(self.order.status, "cancelled")
+
+	def test_customer_cannot_mark_paid(self):
+		self.submit()
+		self.pay()
+		self.assertEqual(self.order.status, "confirmed")
+		self.client.force_login(get_user_model().objects.create_user(username="guest", password="password"))
+		self.assertEqual(self.pay().status_code, 403)
+		self.assertEqual(self.order.status, "confirmed")
+
+
 def _png(name="promo.png"):
 	buffer = io.BytesIO()
 	Image.new("RGB", (16, 10), "red").save(buffer, "PNG")

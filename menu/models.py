@@ -177,12 +177,20 @@ class Order(models.Model):
     """Customer orders"""
     ORDER_STATUS_CHOICES = [
         ('pending', 'Pending'),
-        ('confirmed', 'Confirmed'),
+        ('confirmed', 'Awaiting payment'),
         ('preparing', 'Preparing'),
         ('ready', 'Ready'),
         ('completed', 'Completed'),
         ('cancelled', 'Cancelled'),
     ]
+
+    # Where staff may move an order next. 'confirmed' orders are waiting to be
+    # paid at the counter and only reach the kitchen through mark_paid().
+    STAFF_TRANSITIONS = {
+        'confirmed': {'cancelled'},
+        'preparing': {'ready', 'completed', 'cancelled'},
+        'ready': {'preparing', 'completed', 'cancelled'},
+    }
     
     ORDER_TYPE_CHOICES = [
         ('dine_in', 'Dine In'),
@@ -208,6 +216,7 @@ class Order(models.Model):
     cart_expires_at = models.DateTimeField(blank=True, null=True, help_text="Cart auto-expires after 5 minutes of inactivity")
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
+    paid_at = models.DateTimeField(blank=True, null=True, help_text="When the cashier took payment and sent the order to the kitchen")
     completed_at = models.DateTimeField(blank=True, null=True)
 
     def __str__(self):
@@ -227,6 +236,31 @@ class Order(models.Model):
             self.cart_expires_at = timezone.now() + timedelta(minutes=5)
         
         super().save(*args, **kwargs)
+
+    def _move(self, new_status, **fields):
+        """Change status only if nobody else changed it first. Returns success."""
+        moved = Order.objects.filter(pk=self.pk, status=self.status).update(
+            status=new_status, updated_at=timezone.now(), **fields
+        )
+        if moved:
+            self.refresh_from_db()
+        return bool(moved)
+
+    def mark_paid(self):
+        """Record payment and send the order to the kitchen."""
+        return self.status == 'confirmed' and self._move('preparing', paid_at=timezone.now())
+
+    def move_to(self, new_status):
+        """Apply a staff status change, if it is allowed from the current status."""
+        if new_status not in self.STAFF_TRANSITIONS.get(self.status, ()):
+            return False
+        fields = {}
+        if new_status == 'completed':
+            fields['completed_at'] = timezone.now()
+        elif new_status == 'preparing':
+            # Back to the kitchen: the customer will need calling again.
+            fields.update(is_called=False, called_at=None)
+        return self._move(new_status, **fields)
 
     class Meta:
         ordering = ['-created_at']

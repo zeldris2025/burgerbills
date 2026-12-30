@@ -23,11 +23,22 @@ The staff panel has several sections:
 
 ---
 
+## 💵 Cashier Workflow - Taking Payment
+
+1. A new order rings on the **Staff Panel** under **"Awaiting payment"**
+2. The customer comes to the counter to pay
+3. Take the payment, then click **"Paid"**
+   - The order goes to the kitchen
+   - The customer's phone shows that payment was received
+4. If the customer changes their mind, click **"Cancel order"**
+
+---
+
 ## 🍳 Kitchen Workflow - Making Food
 
 ### **Step 1: View New Orders** 
-- Go to **"Kitchen View"** or **"All Orders"**
-- See list of **pending orders** (newest first)
+- Open **"Kitchen"** from the menu (or **"Kitchen view"** on the Staff Panel)
+- See list of **paid orders** (newest first) - unpaid orders never show here
 - Each order shows:
   - 📋 Order number
   - 🪑 Table number
@@ -43,9 +54,9 @@ The staff panel has several sections:
 - Work efficiently!
 
 ### **Step 3: Mark as Ready**
-- When order is complete, click **"Mark as Ready"**
+- When order is complete, click **"Ready"** (the kitchen or the cashier can do this)
 - **Order status changes to: READY**
-- Customer will see their order is ready
+- Customer's phone alerts them that their order is ready
 - Kitchen display updates automatically
 
 ### **Step 4: Order Complete**
@@ -77,11 +88,12 @@ The staff panel has several sections:
 ## 📋 Order Status Flow
 
 ```
-PENDING (New order from customer)
+PENDING (Customer is still filling their cart)
    ↓
-CONFIRMED (Order received by staff)
-   ↓
-PREPARING (Cooking in progress)
+AWAITING PAYMENT (Order submitted, customer pays at the counter)
+   ↓  cashier clicks Paid
+PREPARING (Sent to the kitchen)
+   ↓  cashier or kitchen clicks Ready
    ↓
 READY (Food is done, ready to serve)
    ↓
@@ -102,8 +114,8 @@ COMPLETED (Customer has received food)
 - Look for their **table number** in the list
 - Check the **status**
 
-### **Method 3: Check Pending Only**
-- See just **new/pending orders** that need cooking
+### **Method 3: Check Kitchen View**
+- See just the **paid orders** that need cooking
 - Fastest way to see what needs to be made
 
 ---
@@ -195,7 +207,7 @@ Each order shows:
 
 | Action | Steps |
 |--------|-------|
-| **Check new orders** | All Orders → View pending |
+| **Check new orders** | Kitchen → To prepare |
 | **Mark ready** | Select order → "Mark as Ready" |
 | **Call customer** | Find table → Call out number |
 | **Complete order** | "Mark as Complete" |

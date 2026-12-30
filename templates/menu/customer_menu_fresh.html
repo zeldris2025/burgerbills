@@ -736,7 +736,7 @@
       .then(res => res.json())
       .then(data => {
         if (data.success) {
-          showNotification('✓ Order submitted successfully!', 'success');
+          showNotification('✓ Order submitted! Please pay at the counter.', 'success');
           cart = {};
           updateCartUI();
           updateQuickOrderPanel();

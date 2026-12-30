@@ -154,7 +154,7 @@ class OrderAdmin(admin.ModelAdmin):
     list_display = ('order_number', 'table', 'order_type', 'status', 'total_amount', 'customer_name', 'created_at')
     list_filter = ('status', 'order_type', 'created_at', 'table')
     search_fields = ('order_number', 'table__number', 'customer_name', 'customer_phone', 'customer_email')
-    readonly_fields = ('order_number', 'created_at', 'updated_at', 'completed_at')
+    readonly_fields = ('order_number', 'created_at', 'updated_at', 'paid_at', 'completed_at')
     inlines = [OrderItemInline]
     fieldsets = (
         ('Order Information', {
@@ -167,7 +167,7 @@ class OrderAdmin(admin.ModelAdmin):
             'fields': ('special_instructions',)
         }),
         ('Timestamps', {
-            'fields': ('created_at', 'updated_at', 'completed_at'),
+            'fields': ('created_at', 'updated_at', 'paid_at', 'completed_at'),
             'classes': ('collapse',)
         }),
     )

@@ -54,7 +54,7 @@ The application will be available at: `http://localhost:8000`
 2. **Browse Menu**: Explore categories and menu items
 3. **Add to Cart**: Click "Add" button and select quantity + special requests
 4. **Review Cart**: Go to your cart to see all items
-5. **Submit Order**: Click "Submit Order" to send to kitchen
+5. **Submit Order**: Submit, then pay at the counter to send it to the kitchen
 6. **Track Order**: Watch real-time status updates
 7. **View Receipt**: See your receipt and total amount
 
@@ -73,7 +73,7 @@ The application will be available at: `http://localhost:8000`
 
 #### Orders Management
 - **URL**: `http://localhost:8000/orders/`
-- Filter by status (Pending, Confirmed, Preparing, Ready, Completed)
+- Filter by status (Pending, Awaiting payment, Preparing, Ready, Completed)
 - View order details and items
 
 #### Menu Management
@@ -239,17 +239,17 @@ Adds items to cart with special requests
         ↓
 Reviews cart and submits order
         ↓
-Order sent to kitchen (Status: Confirmed)
+Customer is asked to pay at the counter (Status: Awaiting payment)
         ↓
-Kitchen starts preparing (Status: Preparing)
+Cashier takes payment and clicks Paid
         ↓
-Order ready (Status: Ready)
+Order sent to kitchen, customer notified (Status: Preparing)
+        ↓
+Cashier or kitchen clicks Ready, customer notified (Status: Ready)
         ↓
 Customer collects order
         ↓
 Marked as completed (Status: Completed)
-        ↓
-Receipt generated for payment
 ```
 
 ## 🎯 Security Features

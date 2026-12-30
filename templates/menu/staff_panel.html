@@ -1,7 +1,7 @@
 {% extends 'menu/base.html' %}
 {% load static %}
 
-{% block title %}Staff Panel - Burger Bills{% endblock %}
+{% block title %}{% if kitchen %}Kitchen{% else %}Staff Panel{% endif %} - Burger Bills{% endblock %}
 
 {% block extra_css %}
 <style>
@@ -456,6 +456,10 @@
         background: #e5e7eb;
     }
 
+    .staff-summary-kitchen {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
     .staff-summary > div {
         min-width: 0;
     }
@@ -592,6 +596,21 @@
         cursor: default;
     }
 
+    .order-actions-single {
+        grid-template-columns: 1fr;
+    }
+
+    .btn-cancel {
+        border: 1px solid #d1d5db;
+        background: #fff;
+        color: #b91c1c;
+    }
+
+    .btn-small:disabled {
+        opacity: 0.55;
+        cursor: default;
+    }
+
     .customer-call-action {
         width: 100%;
         margin-top: 0.5rem;
@@ -642,7 +661,8 @@
 {% block content %}
 {% csrf_token %}
 <div id="staff-order-feed"
-     data-feed-url="{% url 'staff_new_orders' %}"
+     data-feed-url="{% if kitchen %}{% url 'kitchen_new_orders' %}{% else %}{% url 'staff_new_orders' %}{% endif %}"
+     data-ack-key="{% if kitchen %}bb-acknowledged-kitchen-orders{% else %}bb-acknowledged-orders{% endif %}"
      data-signature="{{ order_signature }}"
      hidden></div>
 
@@ -651,7 +671,7 @@
     <div class="new-order-alert-box">
         <div class="new-order-alert-icon"><i class="fas fa-bell"></i></div>
         <h2 id="new-order-alert-count">New order</h2>
-        <p class="new-order-alert-sub">A customer just sent an order to the kitchen.</p>
+        <p class="new-order-alert-sub">{% if kitchen %}Paid at the counter - ready to prepare.{% else %}A customer is coming to the counter to pay.{% endif %}</p>
         <ul id="new-order-alert-list" class="new-order-alert-list"></ul>
         <button type="button" id="new-order-alert-ok" class="new-order-alert-ok">OK</button>
         <button type="button" id="new-order-sound-hint" class="new-order-sound-hint" hidden>
@@ -663,16 +683,25 @@
 <div class="staff-header">
     <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
         <div>
-            <h1><i class="fas fa-store"></i> Staff Panel</h1>
+            <h1>{% if kitchen %}Kitchen{% else %}Staff Panel{% endif %}</h1>
             <p class="mb-0">Welcome, <strong>{{ user.get_full_name|default:user.username }}</strong></p>
         </div>
         <div class="staff-header-actions">
+            {% if kitchen %}
+            <a href="{% url 'staff_panel' %}" class="logout-btn">
+                <i class="fas fa-cash-register"></i> Cashier view
+            </a>
+            {% else %}
+            <a href="{% url 'kitchen_panel' %}" class="logout-btn">
+                <i class="fas fa-utensils"></i> Kitchen view
+            </a>
             <a href="{% url 'staff_reports' %}" class="logout-btn">
                 <i class="fas fa-chart-bar"></i> Reports
             </a>
             <a href="{% url 'staff_reports_export' %}?kind=orders" class="logout-btn">
                 <i class="fas fa-file-csv"></i> Today's CSV
             </a>
+            {% endif %}
             <a href="{% url 'staff_logout' %}" class="logout-btn">
                 <i class="fas fa-sign-out-alt"></i> Logout
             </a>
@@ -681,13 +710,15 @@
 </div>
 
 <!-- Stats Cards -->
-<div class="staff-summary">
+<div class="staff-summary{% if kitchen %} staff-summary-kitchen{% endif %}">
+    {% if not kitchen %}
     <div>
         <div class="stats-card pending">
-            <div class="label">Pending Orders</div>
-            <div class="number">{{ total_pending }}</div>
+            <div class="label">Awaiting payment</div>
+            <div class="number">{{ total_unpaid }}</div>
         </div>
     </div>
+    {% endif %}
     <div>
         <div class="stats-card preparing">
             <div class="label">Preparing</div>
@@ -700,163 +731,41 @@
             <div class="number">{{ total_ready }}</div>
         </div>
     </div>
+    {% if not kitchen %}
     <div>
         <div class="stats-card completed">
             <div class="label">Today's Revenue</div>
             <div class="number">${{ daily_revenue|floatformat:2 }}</div>
         </div>
     </div>
+    {% endif %}
 </div>
 
 <div class="orders-board">
-<!-- Confirmed Orders (From Kitchen) -->
-{% if pending_orders %}
-<div class=\"order-section\">
-    <h2 class=\"section-title\"><i class=\"fas fa-inbox\"></i> New Orders</h2>
-    {% for order in pending_orders %}
-        <div class="order-card">
-            <div class="order-header">
-                <span class="order-number">
-                    <i class="fas fa-receipt"></i> {{ order.order_number }}
-                </span>
-                <span class="table-badge">
-                    <i class="fas fa-table"></i> Table {{ order.table.number }}
-                </span>
-                <span class=\"status-badge status-confirmed\">Confirmed</span>
-                <span class="order-total">${{ order.total_amount }}</span>
-            </div>
-
-            <div class="order-items">
-                {% for item in order.items.all %}
-                    <div class="order-item">
-                        <span class="order-item-qty">{{ item.quantity }}x</span> {{ item.menu_item.name }}
-                        {% if item.special_requests %}
-                            <div style="font-size: 0.85rem; color: #666; margin-left: 2rem;">
-                                <strong>Special:</strong> {{ item.special_requests }}
-                            </div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-            </div>
-
-            <div class="order-actions">
-                <button class="btn-small btn-preparing" onclick="updateOrderStatus({{ order.id }}, 'preparing')">
-                    Preparing
-                </button>
-                <button class="btn-small btn-complete" onclick="updateOrderStatus({{ order.id }}, 'completed')">
-                    Completed
-                </button>
-            </div>
-        </div>
-    {% endfor %}
+{% if unpaid_orders %}
+<div class="order-section">
+    <h2 class="section-title">Awaiting payment</h2>
+    {% for order in unpaid_orders %}{% include 'menu/_staff_order_card.html' %}{% endfor %}
+</div>
 {% endif %}
 
-<!-- Preparing Orders -->
 {% if preparing_orders %}
 <div class="order-section">
-    <h2 class="section-title"><i class="fas fa-utensils"></i> Orders Being Prepared</h2>
-    {% for order in preparing_orders %}
-        <div class="order-card">
-            <div class="order-header">
-                <span class="order-number">
-                    <i class="fas fa-receipt"></i> {{ order.order_number }}
-                </span>
-                <span class="table-badge">
-                    <i class="fas fa-table"></i> Table {{ order.table.number }}
-                </span>
-                <span class="status-badge status-preparing">Preparing</span>
-                <span class="order-total">${{ order.total_amount }}</span>
-            </div>
-
-            <div class="order-items">
-                {% for item in order.items.all %}
-                    <div class="order-item">
-                        <span class="order-item-qty">{{ item.quantity }}x</span> {{ item.menu_item.name }}
-                        {% if item.special_requests %}
-                            <div style="font-size: 0.85rem; color: #666; margin-left: 2rem;">
-                                <strong>Special:</strong> {{ item.special_requests }}
-                            </div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-            </div>
-
-            <div class="order-actions">
-                <button class="btn-small btn-preparing current-status" disabled>
-                    Preparing
-                </button>
-                <button class="btn-small btn-complete" onclick="updateOrderStatus({{ order.id }}, 'completed')">
-                    Completed
-                </button>
-            </div>
-        </div>
-    {% endfor %}
+    <h2 class="section-title">{% if kitchen %}To prepare{% else %}Paid - in the kitchen{% endif %}</h2>
+    {% for order in preparing_orders %}{% include 'menu/_staff_order_card.html' %}{% endfor %}
+</div>
 {% endif %}
 
-<!-- Ready Orders -->
 {% if ready_orders %}
 <div class="order-section">
-    <h2 class="section-title"><i class="fas fa-bell"></i> Ready for Pickup</h2>
-    {% for order in ready_orders %}
-        <div class="order-card" style="border-left-color: #e74c3c;">
-            <div class="order-header">
-                <span class="order-number">
-                    <i class="fas fa-receipt"></i> {{ order.order_number }}
-                </span>
-                <span class="table-badge" style="background: #e74c3c;">
-                    <i class="fas fa-table"></i> Table {{ order.table.number }}
-                </span>
-                <span class="status-badge status-ready">Ready</span>
-                <span class="order-total">${{ order.total_amount }}</span>
-            </div>
-
-            <div class="order-items">
-                {% for item in order.items.all %}
-                    <div class="order-item">
-                        <span class="order-item-qty">{{ item.quantity }}x</span> {{ item.menu_item.name }}
-                        {% if item.special_requests %}
-                            <div style="font-size: 0.85rem; color: #666; margin-left: 2rem;">
-                                <strong>Special:</strong> {{ item.special_requests }}
-                            </div>
-                        {% endif %}
-                    </div>
-                {% endfor %}
-            </div>
-
-            {% if order.is_called %}
-                <div class="called-at">
-                    <i class="fas fa-check-circle" style="color: #27ae60;"></i> 
-                    Customer called at {{ order.called_at|time:"g:i A" }}
-                </div>
-            {% endif %}
-
-            <div class="order-actions">
-                <button class="btn-small btn-preparing" onclick="updateOrderStatus({{ order.id }}, 'preparing')">
-                    Preparing
-                </button>
-                <button class="btn-small btn-complete" onclick="updateOrderStatus({{ order.id }}, 'completed')">
-                    Completed
-                </button>
-            </div>
-            <div>
-                {% if not order.is_called %}
-                    <button class="btn-small btn-call customer-call-action" onclick="callCustomer({{ order.id }})">
-                        <i class="fas fa-bell"></i> Call Customer
-                    </button>
-                {% else %}
-                    <button class="btn-small btn-called customer-call-action" disabled>
-                        <i class="fas fa-check-circle"></i> Already Called
-                    </button>
-                {% endif %}
-            </div>
-        </div>
-    {% endfor %}
+    <h2 class="section-title">Ready for Pickup</h2>
+    {% for order in ready_orders %}{% include 'menu/_staff_order_card.html' %}{% endfor %}
+</div>
 {% endif %}
-
 </div>
 
 <!-- Completed Orders / Order Logs -->
-{% if completed_orders %}
+{% if completed_orders and not kitchen %}
 <details class="completed-orders">
     <summary>Recent completed orders</summary>
     <div style="background: #f8f9fa; padding: 1.5rem; border-radius: 10px; max-height: 400px; overflow-y: auto;">
@@ -876,7 +785,7 @@
 {% endif %}
 
 <!-- No Orders Message -->
-{% if not pending_orders and not preparing_orders and not ready_orders %}
+{% if not unpaid_orders and not preparing_orders and not ready_orders %}
     <div class="empty-state">
         <i class="fas fa-inbox"></i>
         <h3>All caught up!</h3>
@@ -891,25 +800,47 @@
         return token ? token.value : '';
     }
 
-    function updateOrderStatus(orderId, newStatus) {
-        fetch(`/staff/order/${orderId}/update-status/`, {
+    function postOrderAction(url, body, button) {
+        // Block double taps while the request is on its way.
+        const buttons = button ? button.parentElement.querySelectorAll('button') : [];
+        buttons.forEach(b => { b.disabled = true; });
+
+        fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
                 'X-CSRFToken': getCSRFToken()
             },
-            body: JSON.stringify({ status: newStatus })
+            body: JSON.stringify(body)
         })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                showNotification(data.message, 'success');
-                setTimeout(() => location.reload(), 800);
+        .then(response => response.json().then(data => ({ data, status: response.status })))
+        .then(({ data, status }) => {
+            showNotification(data.message, data.success ? 'success' : 'error');
+            // 409: someone else already moved this order, so show its real state.
+            if (data.success || status === 409) {
+                setTimeout(() => location.reload(), data.success ? 800 : 2000);
             } else {
-                showNotification(data.message, 'error');
+                buttons.forEach(b => { b.disabled = false; });
             }
         })
-        .catch(error => showNotification('Error updating order', 'error'));
+        .catch(() => {
+            buttons.forEach(b => { b.disabled = false; });
+            showNotification('Error updating order', 'error');
+        });
+    }
+
+    function updateOrderStatus(orderId, newStatus, button) {
+        postOrderAction(`/staff/order/${orderId}/update-status/`, { status: newStatus }, button);
+    }
+
+    function markPaid(orderId, button) {
+        postOrderAction(`/staff/order/${orderId}/mark-paid/`, {}, button);
+    }
+
+    function cancelOrder(orderId, button) {
+        if (confirm('Cancel this unpaid order?')) {
+            updateOrderStatus(orderId, 'cancelled', button);
+        }
     }
 
     function callCustomer(orderId) {
@@ -957,5 +888,5 @@
     }
 
 </script>
-<script src="{% static 'js/staff-new-order-alert.js' %}?v=1"></script>
+<script src="{% static 'js/staff-new-order-alert.js' %}?v=2"></script>
 {% endblock %}

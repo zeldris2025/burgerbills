@@ -1,0 +1,66 @@
+{% comment %}
+One order on the cashier or kitchen board. Expects `order` and `kitchen`.
+{% endcomment %}
+<div class="order-card">
+    <div class="order-header">
+        <span class="order-number">{{ order.order_number }}</span>
+        <span class="table-badge">{% if order.table %}Table {{ order.table.number }}{% else %}{{ order.get_order_type_display }}{% endif %}</span>
+        <span class="status-badge status-{{ order.status }}">{{ order.get_status_display }}</span>
+        {% if not kitchen %}<span class="order-total">${{ order.total_amount }}</span>{% endif %}
+    </div>
+
+    <div class="order-items">
+        {% for item in order.items.all %}
+            <div class="order-item">
+                <span class="order-item-qty">{{ item.quantity }}x</span> {{ item.menu_item.name|default:"Deleted menu item" }}
+                {% if item.special_requests %}
+                    <div style="font-size: 0.85rem; color: #666; margin-left: 2rem;">
+                        <strong>Special:</strong> {{ item.special_requests }}
+                    </div>
+                {% endif %}
+            </div>
+        {% endfor %}
+        {% if order.special_instructions %}
+            <div class="order-item"><strong>Note:</strong> {{ order.special_instructions }}</div>
+        {% endif %}
+    </div>
+
+    {% if order.status == 'confirmed' %}
+        <div class="order-actions">
+            <button class="btn-small btn-complete" onclick="markPaid({{ order.id }}, this)">
+                <i class="fas fa-cash-register"></i> Paid
+            </button>
+            <button class="btn-small btn-cancel" onclick="cancelOrder({{ order.id }}, this)">Cancel order</button>
+        </div>
+    {% elif order.status == 'preparing' %}
+        <div class="order-actions order-actions-single">
+            <button class="btn-small btn-ready" onclick="updateOrderStatus({{ order.id }}, 'ready', this)">
+                <i class="fas fa-bell"></i> Ready
+            </button>
+        </div>
+    {% elif order.status == 'ready' %}
+        {% if order.is_called %}
+            <div class="called-at">
+                <i class="fas fa-check-circle" style="color: #27ae60;"></i>
+                Customer called at {{ order.called_at|time:"g:i A" }}
+            </div>
+        {% endif %}
+        <div class="order-actions">
+            <button class="btn-small btn-preparing" onclick="updateOrderStatus({{ order.id }}, 'preparing', this)">
+                Back to preparing
+            </button>
+            <button class="btn-small btn-complete" onclick="updateOrderStatus({{ order.id }}, 'completed', this)">
+                Completed
+            </button>
+        </div>
+        {% if not order.is_called %}
+            <button class="btn-small btn-call customer-call-action" onclick="callCustomer({{ order.id }})">
+                <i class="fas fa-bell"></i> Call Customer
+            </button>
+        {% else %}
+            <button class="btn-small btn-called customer-call-action" disabled>
+                <i class="fas fa-check-circle"></i> Already Called
+            </button>
+        {% endif %}
+    {% endif %}
+</div>

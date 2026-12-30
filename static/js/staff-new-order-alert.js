@@ -2,7 +2,8 @@
  * Burger Bills - new order alarm for the staff panel
  * Copyright © 2026 Charlie Ah Kuoi. All rights reserved.
  *
- * Polls for orders a customer has just submitted. When one shows up the alarm
+ * Polls for orders new to this board: just submitted on the cashier's panel, just
+ * paid on the kitchen's. When one shows up the alarm
  * beeps on a loop and an overlay blocks the board until a staff member clicks
  * OK, so an order cannot slip past a busy counter. The panel only reloads when
  * the board actually changed - and never while the alarm is up, because a
@@ -11,7 +12,6 @@
 (() => {
     const POLL_MS = 5000;
     const BEEP_MS = 1400;
-    const ACK_KEY = 'bb-acknowledged-orders';
     const ACK_LIMIT = 200;
 
     const overlay = document.getElementById('new-order-alert');
@@ -23,6 +23,8 @@
     if (!overlay || !feed) return;
 
     const feedUrl = feed.dataset.feedUrl;
+    // The cashier and kitchen boards each acknowledge an order separately.
+    const ACK_KEY = feed.dataset.ackKey || 'bb-acknowledged-orders';
     let signature = feed.dataset.signature || '';
     let alarmOrders = [];
     let beepTimer = null;

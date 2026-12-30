@@ -304,7 +304,7 @@ def table_menu(request, table_number):
         Prefetch('items', MenuItem.objects.filter(is_available=True).order_by('order'))
     ).order_by('order')
     
-    # Get active order for this table (pending only - once confirmed, it goes to kitchen)
+    # Get active order for this table (pending only - once confirmed, it is waiting for payment)
     current_order = Order.objects.filter(
         table=table,
         status='pending'
@@ -714,7 +714,7 @@ def remove_from_cart(request, table_number, item_id):
 @handle_access_denied
 @require_http_methods(["POST"])
 def submit_order(request, table_number):
-    """Submit order to kitchen"""
+    """Place the order. It reaches the kitchen once it is paid at the counter."""
     table = _get_customer_table(request, table_number)
     
     try:
@@ -734,7 +734,7 @@ def submit_order(request, table_number):
 
         return JsonResponse({
             'success': True,
-            'message': 'Order submitted!',
+            'message': 'Order submitted! Please pay at the counter.',
             'order_id': order.id,
             'order_number': order.order_number,
             'redirect_url': f'/table/{table_number}/order/{order.id}/'
@@ -817,7 +817,8 @@ def dashboard(request):
         return redirect('index')
 
     # Get statistics
-    pending_orders = Order.objects.filter(status__in=['pending', 'confirmed']).count()
+    # 'pending' orders are carts customers are still filling, so they are left out.
+    unpaid_orders = Order.objects.filter(status='confirmed').count()
     preparing_orders = Order.objects.filter(status='preparing').count()
     today_completed = Order.objects.filter(
         status='completed',
@@ -829,11 +830,11 @@ def dashboard(request):
     ).aggregate(Sum('total_amount'))['total_amount__sum'] or 0
 
     active_orders = Order.objects.filter(
-        status__in=['pending', 'confirmed', 'preparing']
-    ).order_by('-created_at')[:10]
+        status__in=['confirmed', 'preparing', 'ready']
+    ).select_related('table').order_by('-created_at')
 
     context = {
-        'pending_orders': pending_orders,
+        'unpaid_orders': unpaid_orders,
         'preparing_orders': preparing_orders,
         'today_completed': today_completed,
         'today_revenue': today_revenue,
@@ -886,31 +887,35 @@ def all_orders_table(request):
     return _no_store(html)
 
 
-@login_required
-@require_http_methods(["POST"])
-def update_order_status(request, order_id):
-    """Update order status"""
+def _change_order_status(request, order_id):
+    """Move an order along for a staff member, shared by the dashboard and staff panel."""
     if not request.user.is_staff:
         return JsonResponse({'success': False, 'message': 'Unauthorized'}, status=403)
 
     try:
-        order = Order.objects.get(id=order_id)
-        data = json.loads(request.body)
-        new_status = data.get('status')
+        new_status = json.loads(request.body).get('status')
+    except (ValueError, AttributeError):
+        return JsonResponse({'success': False, 'message': 'Invalid request format'}, status=400)
+    if new_status not in dict(Order.ORDER_STATUS_CHOICES):
+        return JsonResponse({'success': False, 'message': 'Invalid status'}, status=400)
 
-        if new_status in dict(Order.ORDER_STATUS_CHOICES):
-            order.status = new_status
-            if new_status == 'completed':
-                order.completed_at = timezone.now()
-            order.save()
-            return JsonResponse({'success': True, 'message': 'Order updated'})
-        
-        return JsonResponse({'success': False, 'message': 'Invalid status'})
-
-    except Order.DoesNotExist:
+    order = Order.objects.filter(id=order_id).first()
+    if order is None:
         return JsonResponse({'success': False, 'message': 'Order not found'}, status=404)
-    except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=400)
+    if not order.move_to(new_status):
+        if order.status == 'confirmed':
+            message = 'This order must be paid before it goes to the kitchen'
+        else:
+            message = 'This order has already moved on - refresh to see its current status'
+        return JsonResponse({'success': False, 'message': message}, status=409)
+    return JsonResponse({'success': True, 'message': 'Order status updated'})
+
+
+@login_required
+@require_http_methods(["POST"])
+def update_order_status(request, order_id):
+    """Update order status"""
+    return _change_order_status(request, order_id)
 
 
 @login_required
@@ -1015,28 +1020,29 @@ def staff_logout(request):
     return redirect('staff_login')
 
 
-def _active_order_signature():
+def _active_order_signature(kitchen=False):
     """Fingerprint of the live order board, shared by the panel and its poller.
 
     Any arrival, status change or completion moves it and nothing else does, so
     the staff panel can hold still instead of reloading on a blind timer.
     """
+    statuses = ['preparing', 'ready'] if kitchen else ['confirmed', 'preparing', 'ready']
     active = Order.objects.filter(
-        status__in=['confirmed', 'preparing', 'ready']
+        status__in=statuses
     ).order_by('id').values_list('id', 'status')
     return '|'.join(f'{order_id}:{status}' for order_id, status in active)
 
 
 @login_required(login_url='staff_login')
-def staff_panel(request):
-    """Main staff panel for managing orders"""
+def staff_panel(request, kitchen=False):
+    """Order board. The cashier sees everything; the kitchen only sees paid orders."""
     if not request.user.is_staff:
         return redirect('staff_login')
     
-    # Get all active orders (confirmed = pending for kitchen staff)
-    pending_orders = Order.objects.filter(status='confirmed').order_by('-created_at')
-    preparing_orders = Order.objects.filter(status='preparing').order_by('-created_at')
-    ready_orders = Order.objects.filter(status='ready').order_by('-created_at')
+    active = Order.objects.select_related('table').prefetch_related('items__menu_item').order_by('-created_at')
+    unpaid_orders = active.none() if kitchen else active.filter(status='confirmed')
+    preparing_orders = active.filter(status='preparing')
+    ready_orders = active.filter(status='ready')
     completed_orders = Order.objects.filter(status='completed').order_by('-created_at')[:10]
     
     # Calculate stats
@@ -1052,28 +1058,29 @@ def staff_panel(request):
     ).count()
     
     context = {
-        'pending_orders': pending_orders,
+        'kitchen': kitchen,
+        'unpaid_orders': unpaid_orders,
         'preparing_orders': preparing_orders,
         'ready_orders': ready_orders,
         'completed_orders': completed_orders,
         'daily_revenue': daily_revenue,
         'daily_orders_count': daily_orders_count,
-        'total_pending': pending_orders.count(),
+        'total_unpaid': unpaid_orders.count(),
         'total_preparing': preparing_orders.count(),
         'total_ready': ready_orders.count(),
         'staff_marquee': MarqueeSettings.load().staff_message,
-        'order_signature': _active_order_signature(),
+        'order_signature': _active_order_signature(kitchen),
     }
     return render(request, 'menu/staff_panel.html', context)
 
 
 @login_required(login_url='staff_login')
 @require_GET
-def staff_new_orders(request):
-    """Feed the staff panel the orders that are waiting to be picked up.
+def staff_new_orders(request, kitchen=False):
+    """Feed an order board the orders that should raise its new-order alarm.
 
-    The panel polls this so it can raise the new-order alarm the moment a
-    customer submits, and only reload the page when the board actually changed.
+    The cashier hears about orders waiting for payment, the kitchen about orders
+    that have just been paid. The page only reloads when the board changed.
     """
     if not request.user.is_staff:
         return JsonResponse({'success': False, 'message': 'Unauthorized'}, status=403)
@@ -1086,17 +1093,19 @@ def staff_new_orders(request):
             'total': str(order.total_amount),
             'created_at': order.created_at.isoformat(),
         }
-        for order in Order.objects.filter(status='confirmed').select_related('table').order_by('-created_at')
+        for order in Order.objects.filter(
+            status='preparing' if kitchen else 'confirmed'
+        ).select_related('table').order_by('-created_at')
     ]
 
     return JsonResponse({
         'success': True,
         'new_orders': new_orders,
-        'signature': _active_order_signature(),
+        'signature': _active_order_signature(kitchen),
     })
 
 
-# Orders still in 'pending' are open carts that were never sent to the kitchen,
+# Orders still in 'pending' are open carts that were never submitted,
 # so every report leaves them out.
 REPORT_STATUSES = ['confirmed', 'preparing', 'ready', 'completed', 'cancelled']
 
@@ -1297,27 +1306,24 @@ def staff_order_receipt(request, order_id):
 @require_http_methods(["POST"])
 def staff_update_status(request, order_id):
     """Staff update order status"""
+    return _change_order_status(request, order_id)
+
+
+@login_required(login_url='staff_login')
+@require_http_methods(["POST"])
+def staff_mark_paid(request, order_id):
+    """Cashier has taken payment: send the order to the kitchen"""
     if not request.user.is_staff:
         return JsonResponse({'success': False, 'message': 'Unauthorized'}, status=403)
-    
-    try:
-        order = Order.objects.get(id=order_id)
-        data = json.loads(request.body)
-        new_status = data.get('status')
-        
-        if new_status in dict(Order.ORDER_STATUS_CHOICES):
-            order.status = new_status
-            if new_status == 'completed':
-                order.completed_at = timezone.now()
-            order.save()
-            return JsonResponse({'success': True, 'message': 'Order status updated'})
-        
-        return JsonResponse({'success': False, 'message': 'Invalid status'})
-    
-    except Order.DoesNotExist:
+
+    order = Order.objects.filter(id=order_id).first()
+    if order is None:
         return JsonResponse({'success': False, 'message': 'Order not found'}, status=404)
-    except Exception as e:
-        return JsonResponse({'success': False, 'message': str(e)}, status=400)
+    if not order.mark_paid():
+        return JsonResponse(
+            {'success': False, 'message': 'This order is no longer awaiting payment'}, status=409
+        )
+    return JsonResponse({'success': True, 'message': 'Payment recorded - order sent to the kitchen'})
 
 
 @login_required(login_url='staff_login')

@@ -268,7 +268,14 @@
     <div class="receipt-footer">
         <div class="thank-you">Thank You!</div>
 
-        {% if order.status != 'completed' %}
+        {% if order.status == 'confirmed' %}
+            <div class="receipt-message">
+                <strong>NOT PAID YET</strong><br>
+                Please pay at the counter to send your order to the kitchen.
+            </div>
+        {% elif order.status == 'cancelled' %}
+            <div class="receipt-message">This order was cancelled.</div>
+        {% elif order.status == 'pending' or order.status == 'preparing' %}
             <div class="receipt-message">
                 Your order is being prepared.<br>
                 Please check the order status on your device.
@@ -278,6 +285,10 @@
                 Your order is ready!<br>
                 Please collect it at the counter.
             </div>
+        {% endif %}
+
+        {% if order.paid_at %}
+            <div class="receipt-message">Paid {{ order.paid_at|date:"M d, Y H:i" }}</div>
         {% endif %}
 
         <div class="receipt-time">

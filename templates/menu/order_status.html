@@ -336,12 +336,22 @@
         </div>
     {% elif order.status == 'completed' %}
         <div class="message-box success" id="order-status-message">
-            <i class="fas fa-check-circle"></i> Your order is ready! Please collect it at the counter.
+            <i class="fas fa-check-circle"></i> Order complete. Enjoy your meal!
         </div>
     {% else %}
-        <div class="message-box" id="order-status-message">
-            <i class="fas fa-info-circle"></i> Your order is being prepared. Please wait...
+        {% if order.status == 'ready' %}
+        <div class="message-box success" id="order-status-message">
+            <i class="fas fa-check-circle"></i> Your order is ready! Please collect it at the counter.
         </div>
+        {% elif order.status == 'preparing' %}
+        <div class="message-box" id="order-status-message">
+            <i class="fas fa-info-circle"></i> Payment received. The kitchen is preparing your order.
+        </div>
+        {% else %}
+        <div class="message-box warning" id="order-status-message">
+            <i class="fas fa-cash-register"></i> <strong>Please come to the counter to pay ${{ order.total_amount }}.</strong> Your order goes to the kitchen once it is paid.
+        </div>
+        {% endif %}
         <div class="auto-refresh">
             <i class="fas fa-sync"></i> This page auto-refreshes every 5 seconds
         </div>
@@ -360,9 +370,9 @@
         <div class="status-steps">
             <div class="status-step {% if order.status in 'pending confirmed' %}active{% else %}completed{% endif %}" data-order-status="confirmed">
                 <div class="status-dot">
-                    <i class="fas fa-clipboard-list"></i>
+                    <i class="fas fa-cash-register"></i>
                 </div>
-                <div class="status-label">Confirmed</div>
+                <div class="status-label">Pay at counter</div>
             </div>
 
             <div class="status-step {% if order.status == 'preparing' %}active{% elif order.status in 'ready completed' %}completed{% endif %}" data-order-status="preparing">
@@ -433,7 +443,7 @@
 <div class="completion-alert-overlay" id="completion-alert" hidden>
     <section class="completion-alert" role="alertdialog" aria-modal="true" aria-labelledby="completion-alert-title" aria-describedby="completion-alert-message">
         <div class="completion-alert-icon" aria-hidden="true">
-            <i class="fas fa-check"></i>
+            <i class="fas fa-check" id="completion-alert-icon"></i>
         </div>
         <h2 id="completion-alert-title">Your order is ready!</h2>
         <p id="completion-alert-message">
@@ -451,6 +461,7 @@
         const alertOverlay = document.getElementById('completion-alert');
         const alertTitle = document.getElementById('completion-alert-title');
         const alertMessage = document.getElementById('completion-alert-message');
+        const alertIcon = document.getElementById('completion-alert-icon');
         const dismissButton = document.getElementById('completion-alert-dismiss');
         const statusMessage = document.getElementById('order-status-message');
         const statusSteps = document.querySelectorAll('[data-order-status]');
@@ -484,14 +495,61 @@
             }).catch(function() {});
         }
 
+        const alerts = {
+            confirmed: {
+                icon: 'fa-cash-register',
+                title: 'Please pay at the counter',
+                message: 'Order {{ order.order_number }} has been submitted. Come to the counter to pay ${{ order.total_amount }} and we will send it to the kitchen.',
+            },
+            preparing: {
+                icon: 'fa-check',
+                title: 'Payment received!',
+                message: 'Your order {{ order.order_number }} has been paid and sent to the kitchen. We will let you know here when it is ready.',
+            },
+            ready: {
+                icon: 'fa-bell',
+                title: 'Your order is ready!',
+                message: 'Your order {{ order.order_number }} is ready. Collect your order now at the counter.',
+            },
+            completed: {
+                icon: 'fa-check',
+                title: 'Order complete!',
+                message: 'Your order {{ order.order_number }} is ready. Collect your order now at the counter.',
+            },
+        };
+
+        // Remember what the customer has already seen, so refreshing the page
+        // does not raise the same alert again.
+        const seenKey = 'bb-order-alert-{{ order.id }}';
+
+        function lastSeenAlert() {
+            try { return window.sessionStorage.getItem(seenKey); } catch (error) { return null; }
+        }
+
+        function rememberAlert(status) {
+            try { window.sessionStorage.setItem(seenKey, status); } catch (error) {}
+        }
+
+        let shownAlert = null;
+
+        function stopAlert() {
+            window.clearInterval(completionChimeTimer);
+            alertOverlay.hidden = true;
+        }
+
         function startAlert(status) {
             window.clearInterval(completionChimeTimer);
-            alertTitle.textContent = status === 'completed' ? 'Order complete!' : 'Your order is ready!';
-            alertMessage.textContent = 'Your order {{ order.order_number }} is ready. Collect your order now at the counter.';
+            shownAlert = status;
+            alertIcon.className = 'fas ' + alerts[status].icon;
+            alertTitle.textContent = alerts[status].title;
+            alertMessage.textContent = alerts[status].message;
             alertOverlay.hidden = false;
             dismissButton.focus();
             playCompletionChime();
-            completionChimeTimer = window.setInterval(playCompletionChime, 1000);
+            // Only a ready order keeps ringing until the customer responds.
+            if (status === 'ready' || status === 'completed') {
+                completionChimeTimer = window.setInterval(playCompletionChime, 1000);
+            }
 
             if (alertsUnlocked && 'vibrate' in navigator) {
                 navigator.vibrate([400, 150, 400, 150, 600]);
@@ -520,16 +578,24 @@
         document.addEventListener('keydown', unlockAlerts, {once: true});
 
         dismissButton.addEventListener('click', function() {
+            rememberAlert(shownAlert);
+
+            // Nothing is ringing for these, so close straight away. The tap has
+            // already unlocked sound for the alerts that follow.
+            if (shownAlert === 'confirmed' || shownAlert === 'preparing') {
+                stopAlert();
+                return;
+            }
+
             if (AudioContextClass && !completionAudioContext) {
                 completionAudioContext = new AudioContextClass();
             }
 
             const dismissAlert = function() {
-                window.clearInterval(completionChimeTimer);
                 if ('vibrate' in navigator) {
                     navigator.vibrate(0);
                 }
-                alertOverlay.hidden = true;
+                stopAlert();
             };
 
             if (completionAudioContext) {
@@ -555,12 +621,17 @@
             });
 
             statusMessage.classList.toggle('success', status === 'ready' || status === 'completed');
-            if (status === 'ready' || status === 'completed') {
+            statusMessage.classList.toggle('warning', status === 'confirmed');
+            if (status === 'completed') {
+                statusMessage.innerHTML = '<i class="fas fa-check-circle"></i> Order complete. Enjoy your meal!';
+            } else if (status === 'ready') {
                 statusMessage.innerHTML = '<i class="fas fa-check-circle"></i> Your order is ready! Please collect it at the counter.';
             } else if (status === 'cancelled') {
                 statusMessage.innerHTML = '<i class="fas fa-exclamation-circle"></i> Your order has been cancelled.';
+            } else if (status === 'preparing') {
+                statusMessage.innerHTML = '<i class="fas fa-info-circle"></i> Payment received. The kitchen is preparing your order.';
             } else {
-                statusMessage.innerHTML = '<i class="fas fa-info-circle"></i> Your order is being prepared. Please wait...';
+                statusMessage.innerHTML = '<i class="fas fa-cash-register"></i> <strong>Please come to the counter to pay ${{ order.total_amount }}.</strong> Your order goes to the kitchen once it is paid.';
             }
         }
 
@@ -575,18 +646,31 @@
                 .then(function(data) {
                     updateProgress(data.status);
                     if (data.status !== orderStatus) {
+                        const previousStatus = orderStatus;
                         orderStatus = data.status;
                         if (orderStatus === 'ready' || orderStatus === 'completed') {
+                            // Completing a ready order means it was collected - no second alarm.
+                            if (orderStatus === 'completed' && previousStatus === 'ready') {
+                                stopAlert();
+                            } else {
+                                startAlert(orderStatus);
+                            }
+                        } else if (orderStatus === 'preparing' && previousStatus === 'confirmed') {
                             startAlert(orderStatus);
+                        } else {
+                            stopAlert();
                         }
                     }
                 })
                 .catch(function() {});
         }
 
-        if (orderStatus === 'completed') {
+        const seen = lastSeenAlert();
+        const alreadySeen = seen === orderStatus || (orderStatus === 'completed' && seen === 'ready');
+        if (alerts[orderStatus] && !alreadySeen) {
             startAlert(orderStatus);
-        } else if (orderStatus !== 'cancelled') {
+        }
+        if (orderStatus !== 'completed' && orderStatus !== 'cancelled') {
             window.setInterval(pollOrderStatus, 5000);
         }
     });

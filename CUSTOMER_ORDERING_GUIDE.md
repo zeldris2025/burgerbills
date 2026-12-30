@@ -56,7 +56,7 @@
 - Review your order one final time
 - Tap **"Confirm Order"**
 - **Wait for confirmation** - a receipt will appear
-- A staff member will prepare your food!
+- **Come to the counter to pay** - your order goes to the kitchen once it is paid
 
 ---
 
@@ -64,8 +64,8 @@
 - After ordering, the page shows:
   - **Order number** (write it down!)
   - **Estimated time** (e.g., "20 minutes")
-  - **Status updates** (Preparing → Ready → Complete)
-- **Refresh the page** to see latest status
+  - **Status updates** (Pay at counter → Preparing → Ready → Complete)
+- **Keep the page open** - it alerts you when your payment is received and when your order is ready
 - **Listen for announcements** from staff
 
 ---
@@ -83,7 +83,7 @@
 ## ❓ Frequently Asked Questions
 
 **Q: Can I edit my order after submitting?**
-- A: No, once submitted it goes to the kitchen. If needed, ask a staff member.
+- A: Not on your phone. Tell the cashier before you pay and they can help.
 
 **Q: How long does food take?**
 - A: Usually 15-25 minutes. Check the "Estimated time" shown.
@@ -95,7 +95,7 @@
 - A: Immediately tell a staff member - they can help!
 
 **Q: How do I pay?**
-- A: A staff member will bring the bill with your order.
+- A: At the counter, right after you submit your order. The kitchen starts once it is paid.
 
 ---
 

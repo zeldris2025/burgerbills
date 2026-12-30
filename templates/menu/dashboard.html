@@ -236,6 +236,7 @@
 {% endblock %}
 
 {% block content %}
+{% csrf_token %}
 <h1><i class="fas fa-chart-line"></i> Cashier Dashboard</h1>
 
 <!-- Quick Actions -->
@@ -255,8 +256,8 @@
 <div class="stats-grid">
     <div class="stat-card pending">
         <div class="stat-icon">⏳</div>
-        <div class="stat-number">{{ pending_orders }}</div>
-        <div class="stat-label">Pending Orders</div>
+        <div class="stat-number">{{ unpaid_orders }}</div>
+        <div class="stat-label">Awaiting Payment</div>
     </div>
 
     <div class="stat-card preparing">
@@ -302,7 +303,7 @@
 
                     <div style="text-align: right; display: flex; align-items: center; gap: 1rem;">
                         <span class="order-status-badge status-{{ order.status }}">
-                            {% if order.status == 'pending' %}Pending{% elif order.status == 'confirmed' %}Confirmed{% elif order.status == 'preparing' %}Preparing{% elif order.status == 'ready' %}Ready{% else %}{{ order.status }}{% endif %}
+                            {{ order.get_status_display }}
                         </span>
 
                         <div style="text-align: right;">
@@ -313,8 +314,8 @@
 
                         <div class="order-actions">
                             {% if order.status == 'confirmed' %}
-                                <button class="btn-action-small btn-update" onclick="updateStatus({{ order.id }}, 'preparing')">
-                                    <i class="fas fa-fire"></i> Start
+                                <button class="btn-action-small btn-update" onclick="markPaid({{ order.id }})">
+                                    <i class="fas fa-cash-register"></i> Paid
                                 </button>
                             {% elif order.status == 'preparing' %}
                                 <button class="btn-action-small btn-update" onclick="updateStatus({{ order.id }}, 'ready')">
@@ -348,13 +349,22 @@
 </div>
 
 <script>
-    function updateStatus(orderId, newStatus) {
-        const data = { status: newStatus };
+    const csrfToken = document.querySelector('[name=csrfmiddlewaretoken]').value;
 
-        fetch(`/order/${orderId}/update-status/`, {
+    function updateStatus(orderId, newStatus) {
+        postOrder(`/order/${orderId}/update-status/`, { status: newStatus });
+    }
+
+    function markPaid(orderId) {
+        postOrder(`/staff/order/${orderId}/mark-paid/`, {});
+    }
+
+    function postOrder(url, data) {
+        fetch(url, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken,
             },
             body: JSON.stringify(data)
         })
@@ -375,6 +385,7 @@
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
+                'X-CSRFToken': csrfToken,
             },
             body: JSON.stringify(data)
         })
