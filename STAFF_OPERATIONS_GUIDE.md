@@ -6,7 +6,7 @@
 1. Go to: `http://your-site.com/staff/login/`
 2. Enter your **staff username** and **password**
 3. Click **"Login"**
-4. You'll see the **Staff Panel**
+4. Your own screen opens: **Cashier** or **Kitchen**, depending on your access level
 
 ---
 
@@ -27,7 +27,7 @@ The staff panel has several sections:
 
 | Level | Can use |
 |---|---|
-| **Cashier** | Staff Panel, dashboard, orders, payments and reports |
+| **Cashier** | Cashier screen, dashboard, orders, payments and reports |
 | **Kitchen** | Kitchen screen only: paid orders and the Ready button |
 | **Marketing** | Website promotions only |
 | **Manager** | Everything |
@@ -38,7 +38,7 @@ Managers set each person's level in the **Manager Panel**.
 
 ## 💵 Cashier Workflow - Taking Payment
 
-1. A new order rings on the **Staff Panel** under **"Awaiting payment"**
+1. A new order rings on the **Cashier** screen under **"Awaiting payment"**
 2. The customer comes to the counter to pay
 3. Take the payment, then click **"Paid"**
    - The order goes to the kitchen

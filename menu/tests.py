@@ -603,6 +603,17 @@ class StaffAccessLevelTests(TestCase):
 			self.assertRedirects(response, reverse(page))
 			self.client.logout()
 
+	def test_signed_out_page_leads_to_login_then_own_screen(self):
+		for username, title in (("cashier", "Cashier"), ("kitchen", "Kitchen")):
+			for name in ("dashboard", "all_orders", "staff_panel", "kitchen_panel"):
+				response = self.client.get(reverse(name))
+				self.assertRedirects(response, f"{reverse('staff_login')}?next={reverse(name)}")
+				response = self.client.post(
+					response.url, {"username": username, "password": "password"}, follow=True,
+				)
+				self.assertContains(response, f"<h1>{title}</h1>")
+				self.client.logout()
+
 	def test_kitchen_only_opens_kitchen_screen(self):
 		order = self.order("ready")
 		self.client.force_login(self.kitchen)

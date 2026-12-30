@@ -353,7 +353,7 @@
                             </li>
                             <li class="nav-item">
                                 <a class="nav-link" href="{% url 'staff_panel' %}">
-                                    <i class="fas fa-store"></i> Staff Panel
+                                    <i class="fas fa-cash-register"></i> Cashier
                                 </a>
                             </li>
                             {% if user.is_superuser %}
@@ -399,7 +399,7 @@
                         {% endif %}
                     {% else %}
                         <li class="nav-item">
-                            <a class="nav-link" href="/admin/">
+                            <a class="nav-link" href="{% url 'staff_login' %}">
                                 <i class="fas fa-sign-in-alt"></i> Staff Login
                             </a>
                         </li>
