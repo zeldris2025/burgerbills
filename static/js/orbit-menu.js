@@ -2,7 +2,7 @@
  * Burger Bills - hero orbit menu
  * Copyright © 2026 Charlie Ah Kuoi. All rights reserved.
  *
- * Opens the Home / About / Location / Order ring around the animated burger
+ * Opens the Home / Menu / About / Location / Order ring around the animated burger
  * while it is hovered, focused, or tapped, and closes it again on the way out.
  */
 (() => {

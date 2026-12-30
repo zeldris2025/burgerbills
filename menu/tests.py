@@ -80,6 +80,20 @@ class LandingPageTests(TestCase):
 		self.assertEqual(sections[4]["label"], "Cold Drinks")
 		self.assertEqual(sections[4]["icon"], "fa-glass-water")
 
+		menu_page = self.client.get(reverse("menu"))
+		self.assertEqual(menu_page.context["menu_sections"], sections)
+		for text in ("Fiafia Meal", "Share Box", "Fish &amp; Chips", "$17.50", "Plain Burger", "Lemonade"):
+			self.assertContains(menu_page, text)
+		self.assertNotContains(menu_page, "Sold Out Meal")
+
+	def test_menu_page_is_linked_from_every_public_page(self):
+		for name in ("index", "menu", "about", "location", "how_to_order"):
+			with self.subTest(page=name):
+				self.assertContains(self.client.get(reverse(name)), f'href="{reverse("menu")}"')
+
+	def test_menu_page_without_items(self):
+		self.assertContains(self.client.get(reverse("menu")), "Menu coming soon.")
+
 
 class OrderItemTests(TestCase):
 	def test_string_representation_handles_deleted_menu_item(self):
@@ -641,6 +655,35 @@ class StaffAccessLevelTests(TestCase):
 		self.assertEqual(self.set_status(paid, "ready"), 200)
 		self.assertEqual(self.client.post(reverse("staff_call_customer", args=[paid.pk])).status_code, 403)
 
+	def test_ready_order_moves_to_kitchen_completed_card(self):
+		order = self.order("preparing")
+		old = self.order("completed")
+		Order.objects.filter(pk=old.pk).update(completed_at=timezone.now() - timedelta(days=2))
+		board, done = reverse("kitchen_panel"), reverse("kitchen_panel") + "?show=completed"
+		self.client.force_login(self.kitchen)
+		self.assertContains(self.client.get(board), order.order_number)
+		self.assertNotContains(self.client.get(done), order.order_number)
+
+		self.set_status(order, "ready")
+		page = self.client.get(board)
+		self.assertNotContains(page, order.order_number)
+		self.assertContains(page, "All caught up!")
+		page = self.client.get(done)
+		self.assertContains(page, order.order_number)
+		self.assertContains(page, "Waiting for pickup")
+		self.assertNotContains(page, old.order_number)
+		receipt = self.client.get(reverse("receipt", args=[self.table.number, order.pk]))
+		self.assertContains(receipt, ">Completed</span>")
+		self.assertContains(receipt, "Your order is ready!")
+
+		self.client.force_login(self.cashier)
+		self.assertContains(self.client.get(reverse("staff_panel")), order.order_number)
+		self.set_status(order, "completed")
+		self.client.force_login(self.kitchen)
+		page = self.client.get(done)
+		self.assertContains(page, "Collected")
+		self.assertNotContains(page, "Back to preparing")
+
 	def test_cashier_cannot_open_kitchen_but_can_pay_and_mark_ready(self):
 		order = self.order("confirmed")
 		self.client.force_login(self.cashier)
@@ -889,7 +932,7 @@ class AnalyticsTests(TestCase):
 	tag = "gtag/js?id=G-EMG71335WW"
 
 	def test_public_pages_are_tracked(self):
-		for name in ("index", "about", "location", "how_to_order"):
+		for name in ("index", "menu", "about", "location", "how_to_order"):
 			with self.subTest(page=name):
 				self.assertContains(self.client.get(reverse(name)), self.tag, count=1)
 

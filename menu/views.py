@@ -142,8 +142,8 @@ def _landing_section_for(category, used_keys):
     return {'key': key, 'label': category.name, 'icon': icon}
 
 
-def index(request):
-    """Show the public Burger Bills website without ordering entry points."""
+def _public_menu_sections():
+    """Every category with available items, for the landing page and the Menu page."""
     available_items = MenuItem.objects.filter(is_available=True)
     categories = Category.objects.prefetch_related(Prefetch('items', queryset=available_items))
     menu_sections = []
@@ -155,11 +155,24 @@ def index(request):
         section = _landing_section_for(category, used_keys)
         used_keys.add(section['key'])
         menu_sections.append({**section, 'category': category, 'items': items})
+    return menu_sections
+
+
+def index(request):
+    """Show the public Burger Bills website without ordering entry points."""
     with timezone.override(RESTAURANT_TIME_ZONE):
         return render(request, 'menu/index.html', {
-            'menu_sections': menu_sections,
+            'menu_sections': _public_menu_sections(),
             'promotions': Promotion.objects.live(),
         })
+
+
+def public_menu(request):
+    """Public 'Menu' page: the landing page's menu on its own, for browsing only."""
+    return render(request, 'menu/menu.html', {
+        'active_page': 'menu',
+        'menu_sections': _public_menu_sections(),
+    })
 
 
 def about(request):
@@ -1100,6 +1113,16 @@ def staff_panel(request, kitchen=False):
     unpaid_orders = active.none() if kitchen else active.filter(status='confirmed')
     preparing_orders = active.filter(status='preparing')
     ready_orders = active.filter(status='ready')
+
+    # For the kitchen an order is done once it is marked ready. It leaves the main
+    # board for the Completed card: still waiting at the counter, or handed over
+    # in the last 24 hours.
+    show_done = kitchen and request.GET.get('show') == 'completed'
+    done_orders = active.none()
+    if kitchen:
+        done_orders = active.filter(
+            Q(status='ready') | Q(status='completed', completed_at__gte=timezone.now() - timedelta(hours=24))
+        ).order_by('-updated_at')
     completed_orders = Order.objects.filter(status='completed').order_by('-created_at')[:10]
     
     # Calculate stats
@@ -1116,6 +1139,9 @@ def staff_panel(request, kitchen=False):
     
     context = {
         'kitchen': kitchen,
+        'show_done': show_done,
+        'done_orders': done_orders,
+        'board_ready_orders': active.none() if kitchen else ready_orders,
         'unpaid_orders': unpaid_orders,
         'preparing_orders': preparing_orders,
         'ready_orders': ready_orders,

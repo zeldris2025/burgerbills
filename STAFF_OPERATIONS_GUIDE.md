@@ -70,7 +70,7 @@ Managers set each person's level in the **Manager Panel**.
 - When order is complete, click **"Ready"** (the kitchen or the cashier can do this)
 - **Order status changes to: READY**
 - Customer's phone alerts them that their order is ready
-- Kitchen display updates automatically
+- The order leaves the main kitchen screen. Tap the **"Completed"** card to check it again, or to send it back to preparing
 
 ### **Step 4: Order Complete**
 - After customer receives food, staff marks as **"Complete"**

@@ -5,7 +5,7 @@ One order on the cashier or kitchen board. Expects `order` and `kitchen`.
     <div class="order-header">
         <span class="order-number">{{ order.order_number }}</span>
         <span class="table-badge">{% if order.table %}Table {{ order.table.number }}{% else %}{{ order.get_order_type_display }}{% endif %}</span>
-        <span class="status-badge status-{{ order.status }}">{{ order.get_status_display }}</span>
+        <span class="status-badge status-{{ order.status }}">{% if kitchen and order.status == 'ready' %}Waiting for pickup{% elif kitchen and order.status == 'completed' %}Collected{% else %}{{ order.get_status_display }}{% endif %}</span>
         {% if not kitchen %}<span class="order-total">${{ order.total_amount }}</span>{% endif %}
     </div>
 

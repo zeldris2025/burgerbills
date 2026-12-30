@@ -228,6 +228,11 @@
         <span>{{ order.created_at|date:"M d, Y H:i" }}</span>
     </div>
 
+    <div class="receipt-line">
+        <span>Status:</span>
+        <span style="font-weight: 700;">{% if order.status == 'ready' %}Completed{% else %}{{ order.get_status_display }}{% endif %}</span>
+    </div>
+
     <div class="receipt-divider"></div>
 
     <!-- Items -->
@@ -280,7 +285,7 @@
                 Your order is being prepared.<br>
                 Please check the order status on your device.
             </div>
-        {% else %}
+        {% elif order.status == 'ready' %}
             <div class="receipt-message">
                 Your order is ready!<br>
                 Please collect it at the counter.

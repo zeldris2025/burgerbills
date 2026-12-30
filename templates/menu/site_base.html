@@ -1,6 +1,6 @@
 {% extends 'menu/base.html' %}
 {% comment %}
-Burger Bills - shared shell for the public About / Location / Order pages.
+Burger Bills - shared shell for the public Menu / About / Location / Order pages.
 Keeps the landing page's palette and type without the ordering navbar.
 {% endcomment %}
 {% load static %}
@@ -12,7 +12,7 @@ Keeps the landing page's palette and type without the ordering navbar.
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Rye&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="{% static 'css/landing.css' %}?v=orbit-2">
+<link rel="stylesheet" href="{% static 'css/landing.css' %}?v=promos-4">
 <link rel="stylesheet" href="{% static 'css/site.css' %}?v=1">
 {% block page_css %}{% endblock %}
 {% endblock %}
@@ -26,6 +26,7 @@ Keeps the landing page's palette and type without the ordering navbar.
         </a>
         <nav class="site-nav" aria-label="Burger Bills menu">
             <a href="{% url 'index' %}"{% if active_page == 'home' %} class="is-current" aria-current="page"{% endif %}>Home</a>
+            <a href="{% url 'menu' %}"{% if active_page == 'menu' %} class="is-current" aria-current="page"{% endif %}>Menu</a>
             <a href="{% url 'about' %}"{% if active_page == 'about' %} class="is-current" aria-current="page"{% endif %}>About</a>
             <a href="{% url 'location' %}"{% if active_page == 'location' %} class="is-current" aria-current="page"{% endif %}>Location</a>
             <a href="{% url 'how_to_order' %}"{% if active_page == 'order' %} class="is-current" aria-current="page"{% endif %}>Order</a>

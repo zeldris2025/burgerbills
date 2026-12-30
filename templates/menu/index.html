@@ -22,6 +22,7 @@
         <p class="landing-header-note">Just can't get enough &middot; Samoa</p>
         <nav class="landing-nav" aria-label="Burger Bills menu">
             <a href="{% url 'index' %}" class="is-current">Home</a>
+            <a href="{% url 'menu' %}">Menu</a>
             <a href="{% url 'about' %}">About</a>
             <a href="{% url 'location' %}">Location</a>
             <a href="{% url 'how_to_order' %}">Order</a>
@@ -45,9 +46,10 @@
                 <div class="orbit-center">
                     <span class="orbit-ring" aria-hidden="true"></span>
                     <a class="orbit-link is-current" style="--angle: -90deg; --i: 0" href="{% url 'index' %}"><i class="fas fa-house" aria-hidden="true"></i>Home</a>
-                    <a class="orbit-link" style="--angle: 0deg; --i: 1" href="{% url 'about' %}"><i class="fas fa-fire" aria-hidden="true"></i>About</a>
-                    <a class="orbit-link" style="--angle: 90deg; --i: 2" href="{% url 'location' %}"><i class="fas fa-location-dot" aria-hidden="true"></i>Location</a>
-                    <a class="orbit-link" style="--angle: 180deg; --i: 3" href="{% url 'how_to_order' %}"><i class="fas fa-utensils" aria-hidden="true"></i>Order</a>
+                    <a class="orbit-link" style="--angle: -18deg; --i: 1" href="{% url 'menu' %}"><i class="fas fa-burger" aria-hidden="true"></i>Menu</a>
+                    <a class="orbit-link" style="--angle: 54deg; --i: 2" href="{% url 'about' %}"><i class="fas fa-fire" aria-hidden="true"></i>About</a>
+                    <a class="orbit-link" style="--angle: 126deg; --i: 3" href="{% url 'location' %}"><i class="fas fa-location-dot" aria-hidden="true"></i>Location</a>
+                    <a class="orbit-link" style="--angle: 198deg; --i: 4" href="{% url 'how_to_order' %}"><i class="fas fa-utensils" aria-hidden="true"></i>Order</a>
                 </div>
                 <span class="orbit-hint"><i class="fas fa-hand-pointer" aria-hidden="true"></i><span class="for-hover">Hover the burger for the menu</span><span class="for-touch">Tap the burger for the menu</span></span>
             </nav>
@@ -147,74 +149,7 @@
             <p class="menu-intro">Straight from our kitchen board &mdash; the deals, combo boxes, meals and everything else everyone keeps coming back for.</p>
         </div>
 
-        <div class="menu-tabs" role="tablist" aria-label="Menu sections" hidden>
-            {% for section in menu_sections %}
-            <button type="button" class="menu-tab" role="tab" id="menu-tab-{{ section.key }}" aria-controls="menu-panel-{{ section.key }}" aria-selected="{% if forloop.first %}true{% else %}false{% endif %}"{% if not forloop.first %} tabindex="-1"{% endif %}>
-                <i class="fas {{ section.icon }}" aria-hidden="true"></i>
-                {{ section.label }}
-                <span class="menu-tab-count">{{ section.items|length }}</span>
-            </button>
-            {% endfor %}
-        </div>
-
-        {% for section in menu_sections %}
-        <div class="menu-panel menu-panel--{{ section.key }}" id="menu-panel-{{ section.key }}" role="tabpanel" aria-labelledby="menu-tab-{{ section.key }}" tabindex="0">
-            <h3 class="menu-panel-title"><i class="fas {{ section.icon }}" aria-hidden="true"></i> {{ section.label }}</h3>
-            {% if section.key == 'hot-deals' %}
-            <div class="deal-grid">
-                {% for item in section.items %}
-                <article class="deal-card" style="--i: {{ forloop.counter0 }}">
-                    <span class="deal-flag"><i class="fas fa-fire" aria-hidden="true"></i> Hot deal</span>
-                    <div class="deal-media">
-                        {% if item.image %}
-                        <img src="{{ item.image.url }}" alt="{{ item.name }}" loading="lazy">
-                        {% else %}
-                        <img class="is-placeholder" src="{% static 'images/logo.png' %}" alt="" loading="lazy">
-                        {% endif %}
-                    </div>
-                    <div class="deal-body">
-                        <div>
-                            <h4>{{ item.name }}</h4>
-                            <p>{{ item.description }}</p>
-                        </div>
-                        {% include 'menu/_landing_price.html' %}
-                    </div>
-                </article>
-                {% endfor %}
-            </div>
-            {% else %}
-            <div class="menu-grid">
-                {% for item in section.items %}
-                {% with sizes=item.get_sizes %}
-                <article class="menu-card" style="--i: {{ forloop.counter0 }}">
-                    <div class="menu-card-media"{% if item.image %} style="--img: url('{{ item.image.url }}')"{% endif %}>
-                        {% if item.image %}
-                        <img src="{{ item.image.url }}" alt="{{ item.name }}" loading="lazy">
-                        {% else %}
-                        <img class="is-placeholder" src="{% static 'images/logo.png' %}" alt="" loading="lazy">
-                        {% endif %}
-                    </div>
-                    {% include 'menu/_landing_price.html' %}
-                    <div class="menu-card-body">
-                        <h4>{{ item.name }}</h4>
-                        <p>{{ item.description }}</p>
-                        {% if sizes %}
-                        <ul class="menu-sizes" aria-label="Sizes">
-                            {% for code, size in sizes.items %}
-                            <li><abbr title="{{ size.label }}">{{ code }}</abbr> ${{ size.price|floatformat:"-2" }}</li>
-                            {% endfor %}
-                        </ul>
-                        {% endif %}
-                    </div>
-                </article>
-                {% endwith %}
-                {% endfor %}
-            </div>
-            {% endif %}
-        </div>
-        {% endfor %}
-
-        <p class="menu-note"><i class="fas fa-qrcode" aria-hidden="true"></i> Hungry? Grab a table and scan its QR code to order any of these.</p>
+        {% include 'menu/_menu_showcase.html' %}
     </section>
     {% endif %}
 

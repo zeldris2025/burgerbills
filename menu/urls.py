@@ -12,6 +12,7 @@ urlpatterns = [
 
     # Customer views
     path('', views.index, name='index'),
+    path('menu/', views.public_menu, name='menu'),
     path('about/', views.about, name='about'),
     path('location/', views.location, name='location'),
     path('how-to-order/', views.how_to_order, name='how_to_order'),

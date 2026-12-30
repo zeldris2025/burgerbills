@@ -460,6 +460,29 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 
+    .stats-card-link {
+        color: inherit;
+        text-decoration: none;
+    }
+
+    .stats-card-link:hover {
+        background: #f9fafb;
+    }
+
+    .stats-card-link:focus-visible {
+        outline: 3px solid #004E89;
+        outline-offset: -3px;
+    }
+
+    .stats-card-link.is-current {
+        box-shadow: inset 0 -4px 0 #E53935;
+    }
+
+    .stats-card-link.is-current .label {
+        color: #111827;
+        font-weight: 700;
+    }
+
     .staff-summary > div {
         min-width: 0;
     }
@@ -714,15 +737,25 @@
 </div>
 
 <!-- Stats Cards -->
-<div class="staff-summary{% if kitchen %} staff-summary-kitchen{% endif %}">
-    {% if not kitchen %}
+{% if kitchen %}
+<nav class="staff-summary staff-summary-kitchen" aria-label="Kitchen orders">
+    <a href="{% url 'kitchen_panel' %}" class="stats-card stats-card-link{% if not show_done %} is-current{% endif %}"{% if not show_done %} aria-current="page"{% endif %}>
+        <span class="label">To prepare</span>
+        <span class="number">{{ total_preparing }}</span>
+    </a>
+    <a href="{% url 'kitchen_panel' %}?show=completed" class="stats-card stats-card-link{% if show_done %} is-current{% endif %}"{% if show_done %} aria-current="page"{% endif %}>
+        <span class="label">Completed</span>
+        <span class="number">{{ done_orders|length }}</span>
+    </a>
+</nav>
+{% else %}
+<div class="staff-summary">
     <div>
         <div class="stats-card pending">
             <div class="label">Awaiting payment</div>
             <div class="number">{{ total_unpaid }}</div>
         </div>
     </div>
-    {% endif %}
     <div>
         <div class="stats-card preparing">
             <div class="label">Preparing</div>
@@ -735,16 +768,29 @@
             <div class="number">{{ total_ready }}</div>
         </div>
     </div>
-    {% if not kitchen %}
     <div>
         <div class="stats-card completed">
             <div class="label">Today's Revenue</div>
             <div class="number">${{ daily_revenue|floatformat:2 }}</div>
         </div>
     </div>
-    {% endif %}
 </div>
+{% endif %}
 
+{% if show_done %}
+<h2 class="section-title">Completed in the last 24 hours</h2>
+<div class="orders-board">
+    {% for order in done_orders %}
+        {% include 'menu/_staff_order_card.html' %}
+    {% empty %}
+        <p>Orders move here after you click Ready.</p>
+    {% endfor %}
+</div>
+{% elif kitchen %}
+<div class="orders-board">
+    {% for order in preparing_orders %}{% include 'menu/_staff_order_card.html' %}{% endfor %}
+</div>
+{% else %}
 <div class="orders-board">
 {% if unpaid_orders %}
 <div class="order-section">
@@ -755,7 +801,7 @@
 
 {% if preparing_orders %}
 <div class="order-section">
-    <h2 class="section-title">{% if kitchen %}To prepare{% else %}Paid - in the kitchen{% endif %}</h2>
+    <h2 class="section-title">Paid - in the kitchen</h2>
     {% for order in preparing_orders %}{% include 'menu/_staff_order_card.html' %}{% endfor %}
 </div>
 {% endif %}
@@ -767,6 +813,7 @@
 </div>
 {% endif %}
 </div>
+{% endif %}
 
 <!-- Completed Orders / Order Logs -->
 {% if completed_orders and not kitchen %}
@@ -789,7 +836,7 @@
 {% endif %}
 
 <!-- No Orders Message -->
-{% if not unpaid_orders and not preparing_orders and not ready_orders %}
+{% if not show_done and not unpaid_orders and not preparing_orders and not board_ready_orders %}
     <div class="empty-state">
         <i class="fas fa-inbox"></i>
         <h3>All caught up!</h3>

@@ -1,0 +1,26 @@
+{% extends 'menu/site_base.html' %}
+{% load static %}
+{% block title %}Menu | Burger Bills{% endblock %}
+
+{% block page_kicker %}On the menu{% endblock %}
+{% block page_title %}Hot deals.<br><em>Big combos.</em>{% endblock %}
+{% block page_intro %}
+<p>Everything we are cooking right now &mdash; pick a category to see what is on and what it costs.</p>
+{% endblock %}
+
+{% block page_content %}
+{% if menu_sections %}
+<section class="landing-menu" aria-label="Menu" data-landing-menu>
+    {% include 'menu/_menu_showcase.html' %}
+</section>
+{% else %}
+<section class="site-section">
+    <h2>Menu coming soon.</h2>
+    <p>We are updating the menu. Please check back shortly or ask our staff.</p>
+</section>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/landing-menu.js' %}?v=2"></script>
+{% endblock %}
