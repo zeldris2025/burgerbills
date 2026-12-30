@@ -23,6 +23,19 @@ The staff panel has several sections:
 
 ---
 
+## 🔑 Access Levels
+
+| Level | Can use |
+|---|---|
+| **Cashier** | Staff Panel, dashboard, orders, payments and reports |
+| **Kitchen** | Kitchen screen only: paid orders and the Ready button |
+| **Marketing** | Website promotions only |
+| **Manager** | Everything |
+
+Managers set each person's level in the **Manager Panel**.
+
+---
+
 ## 💵 Cashier Workflow - Taking Payment
 
 1. A new order rings on the **Staff Panel** under **"Awaiting payment"**
@@ -37,7 +50,7 @@ The staff panel has several sections:
 ## 🍳 Kitchen Workflow - Making Food
 
 ### **Step 1: View New Orders** 
-- Open **"Kitchen"** from the menu (or **"Kitchen view"** on the Staff Panel)
+- Sign in at `/staff/login/` with a **Kitchen** account - it opens the kitchen screen
 - See list of **paid orders** (newest first) - unpaid orders never show here
 - Each order shows:
   - 📋 Order number

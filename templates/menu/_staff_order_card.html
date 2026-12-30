@@ -45,15 +45,18 @@ One order on the cashier or kitchen board. Expects `order` and `kitchen`.
                 Customer called at {{ order.called_at|time:"g:i A" }}
             </div>
         {% endif %}
-        <div class="order-actions">
+        <div class="order-actions{% if kitchen %} order-actions-single{% endif %}">
             <button class="btn-small btn-preparing" onclick="updateOrderStatus({{ order.id }}, 'preparing', this)">
                 Back to preparing
             </button>
+            {% if not kitchen %}
             <button class="btn-small btn-complete" onclick="updateOrderStatus({{ order.id }}, 'completed', this)">
                 Completed
             </button>
+            {% endif %}
         </div>
-        {% if not order.is_called %}
+        {% if kitchen %}
+        {% elif not order.is_called %}
             <button class="btn-small btn-call customer-call-action" onclick="callCustomer({{ order.id }})">
                 <i class="fas fa-bell"></i> Call Customer
             </button>

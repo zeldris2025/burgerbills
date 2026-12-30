@@ -808,13 +808,60 @@ def receipt(request, table_number, order_id):
     return render(request, 'menu/receipt.html', context)
 
 
+# ==================== ACCESS LEVELS ====================
+#
+# Cashier   - is_staff: orders, payments and reports, but not the kitchen screen
+# Kitchen   - 'Kitchen' group: the kitchen screen only
+# Marketing - 'Marketing' group: website promotions only
+# Managers (superusers) can open everything.
+#
+# Kitchen and marketing users are deliberately not is_staff: that keeps them out
+# of payments, reports, menu management and the Django admin.
+
+KITCHEN_GROUP = 'Kitchen'
+MARKETING_GROUP = 'Marketing'
+ROLE_LABELS = {'cashier': 'Cashier', 'kitchen': 'Kitchen', 'marketing': 'Marketing'}
+ROLE_GROUPS = {'kitchen': KITCHEN_GROUP, 'marketing': MARKETING_GROUP}
+
+
+def is_kitchen_user(user):
+    """Kitchen team members, plus managers."""
+    if not (user.is_authenticated and user.is_active):
+        return False
+    return user.is_superuser or user.groups.filter(name=KITCHEN_GROUP).exists()
+
+
+def _can_open_board(user, kitchen):
+    return is_kitchen_user(user) if kitchen else user.is_staff
+
+
+def _home_for(user, default='staff_login'):
+    """Where to send someone who opened a page their access level does not include."""
+    if user.is_staff:
+        return 'staff_panel'
+    if is_kitchen_user(user):
+        return 'kitchen_panel'
+    return default
+
+
+def _set_role(user, role):
+    """Give a team member exactly one access level."""
+    from django.contrib.auth.models import Group
+    user.is_staff = role == 'cashier'
+    user.save(update_fields=['is_staff'])
+    user.groups.remove(*Group.objects.filter(name__in=ROLE_GROUPS.values()))
+    if role in ROLE_GROUPS:
+        group, _ = Group.objects.get_or_create(name=ROLE_GROUPS[role])
+        user.groups.add(group)
+
+
 # ==================== ADMIN/CASHIER VIEWS ====================
 
 @login_required
 def dashboard(request):
     """Cashier/Admin dashboard"""
     if not request.user.is_staff:
-        return redirect('index')
+        return redirect(_home_for(request.user, 'index'))
 
     # Get statistics
     # 'pending' orders are carts customers are still filling, so they are left out.
@@ -859,7 +906,7 @@ def _orders_for_status(status_filter):
 def all_orders(request):
     """View all orders"""
     if not request.user.is_staff:
-        return redirect('index')
+        return redirect(_home_for(request.user, 'index'))
 
     status_filter = request.GET.get('status', '')
 
@@ -887,9 +934,14 @@ def all_orders_table(request):
     return _no_store(html)
 
 
+# The kitchen marks food ready; taking payment, cancelling and handing over is the cashier's.
+KITCHEN_STATUSES = {'preparing', 'ready'}
+
+
 def _change_order_status(request, order_id):
-    """Move an order along for a staff member, shared by the dashboard and staff panel."""
-    if not request.user.is_staff:
+    """Move an order along, shared by the dashboard, staff panel and kitchen screen."""
+    kitchen_only = not request.user.is_staff
+    if kitchen_only and not is_kitchen_user(request.user):
         return JsonResponse({'success': False, 'message': 'Unauthorized'}, status=403)
 
     try:
@@ -898,6 +950,9 @@ def _change_order_status(request, order_id):
         return JsonResponse({'success': False, 'message': 'Invalid request format'}, status=400)
     if new_status not in dict(Order.ORDER_STATUS_CHOICES):
         return JsonResponse({'success': False, 'message': 'Invalid status'}, status=400)
+
+    if kitchen_only and new_status not in KITCHEN_STATUSES:
+        return JsonResponse({'success': False, 'message': 'Only the cashier can do this'}, status=403)
 
     order = Order.objects.filter(id=order_id).first()
     if order is None:
@@ -949,7 +1004,9 @@ def call_customer(request, order_id):
 def menu_management(request):
     """Manage menu items"""
     if not request.user.is_staff:
-        return redirect('index')
+        return redirect(_home_for(request.user, 'index'))
+    if not request.user.has_module_perms('menu'):
+        return redirect('staff_panel')
 
     categories = Category.objects.prefetch_related('items')
     
@@ -963,7 +1020,7 @@ def menu_management(request):
 def reports(request):
     """Sales and performance reports"""
     if not request.user.is_staff:
-        return redirect('index')
+        return redirect(_home_for(request.user, 'index'))
 
     today = timezone.now().date()
     
@@ -1003,9 +1060,9 @@ def staff_login(request):
         password = request.POST.get('password')
         
         user = authenticate(request, username=username, password=password)
-        if user is not None and user.is_staff:
+        if user is not None and (user.is_staff or is_kitchen_user(user)):
             login(request, user)
-            return redirect('staff_panel')
+            return redirect(_home_for(user))
         else:
             context = {'error': 'Invalid credentials or not a staff member'}
             return render(request, 'menu/staff_login.html', context)
@@ -1036,8 +1093,8 @@ def _active_order_signature(kitchen=False):
 @login_required(login_url='staff_login')
 def staff_panel(request, kitchen=False):
     """Order board. The cashier sees everything; the kitchen only sees paid orders."""
-    if not request.user.is_staff:
-        return redirect('staff_login')
+    if not _can_open_board(request.user, kitchen):
+        return redirect(_home_for(request.user))
     
     active = Order.objects.select_related('table').prefetch_related('items__menu_item').order_by('-created_at')
     unpaid_orders = active.none() if kitchen else active.filter(status='confirmed')
@@ -1082,7 +1139,7 @@ def staff_new_orders(request, kitchen=False):
     The cashier hears about orders waiting for payment, the kitchen about orders
     that have just been paid. The page only reloads when the board changed.
     """
-    if not request.user.is_staff:
+    if not _can_open_board(request.user, kitchen):
         return JsonResponse({'success': False, 'message': 'Unauthorized'}, status=403)
 
     new_orders = [
@@ -1090,7 +1147,7 @@ def staff_new_orders(request, kitchen=False):
             'id': order.id,
             'order_number': order.order_number,
             'table': order.table.number if order.table else None,
-            'total': str(order.total_amount),
+            'total': None if kitchen else str(order.total_amount),
             'created_at': order.created_at.isoformat(),
         }
         for order in Order.objects.filter(
@@ -1158,7 +1215,7 @@ def _csv_safe(value):
 def staff_reports(request):
     """Sales report for a date range, with CSV exports."""
     if not request.user.is_staff:
-        return redirect('staff_login')
+        return redirect(_home_for(request.user, 'staff_login'))
 
     orders, start, end, status = _report_orders(request)
     completed = orders.filter(status='completed')
@@ -1227,7 +1284,7 @@ def staff_reports(request):
 def staff_reports_export(request):
     """Download the report range as CSV: ?kind=orders (default) or ?kind=items."""
     if not request.user.is_staff:
-        return redirect('staff_login')
+        return redirect(_home_for(request.user, 'staff_login'))
 
     orders, start, end, _ = _report_orders(request)
     orders = orders.select_related('table').order_by('created_at')
@@ -1292,7 +1349,7 @@ def staff_reports_export(request):
 def staff_order_receipt(request, order_id):
     """Display an order receipt to authenticated staff."""
     if not request.user.is_staff:
-        return redirect('staff_login')
+        return redirect(_home_for(request.user, 'staff_login'))
 
     order = get_object_or_404(Order, id=order_id)
     return render(request, 'menu/receipt.html', {
@@ -1387,12 +1444,18 @@ def manager_panel(request):
     
     from django.contrib.auth.models import User
     
-    staff_users = User.objects.filter(is_staff=True, is_superuser=False)
+    staff_users = User.objects.filter(
+        Q(is_staff=True) | Q(groups__name=KITCHEN_GROUP), is_superuser=False
+    ).distinct().order_by('username')
+    kitchen_ids = set(User.objects.filter(groups__name=KITCHEN_GROUP).values_list('id', flat=True))
+    for member in staff_users:
+        member.role = 'kitchen' if member.id in kitchen_ids and not member.is_staff else 'cashier'
     marketing_users = User.objects.filter(groups__name=MARKETING_GROUP, is_superuser=False).distinct()
     
     context = {
         'staff_users': staff_users,
-        'total_staff': staff_users.count(),
+        'role_choices': ROLE_LABELS.items(),
+        'total_staff': len(staff_users),
         'marketing_users': marketing_users,
         'total_marketing': marketing_users.count(),
     }
@@ -1414,10 +1477,10 @@ def create_staff_user(request):
         first_name = request.POST.get('first_name', '').strip()
         last_name = request.POST.get('last_name', '').strip()
         email = request.POST.get('email', '').strip()
-        role = request.POST.get('role', 'staff')
+        role = request.POST.get('role', 'cashier')
         
         # Validate input
-        if role not in ('staff', 'marketing'):
+        if role not in ROLE_LABELS:
             return JsonResponse({'success': False, 'message': 'Unknown role'})
 
         if not username or not password:
@@ -1426,20 +1489,16 @@ def create_staff_user(request):
         if User.objects.filter(username=username).exists():
             return JsonResponse({'success': False, 'message': 'Username already exists'})
         
-        # Marketing users are deliberately not is_staff: that keeps them out of
-        # orders, menu management and the Django admin.
         staff_user = User.objects.create_user(
             username=username,
             password=password,
             email=email,
             first_name=first_name,
             last_name=last_name,
-            is_staff=(role == 'staff')
         )
-        if role == 'marketing':
-            staff_user.groups.add(_marketing_group())
+        _set_role(staff_user, role)
         
-        role_label = 'Marketing' if role == 'marketing' else 'Staff'
+        role_label = ROLE_LABELS[role]
         return JsonResponse({
             'success': True,
             'message': f'{role_label} user "{username}" created successfully!',
@@ -1454,6 +1513,31 @@ def create_staff_user(request):
         return JsonResponse({'success': False, 'message': str(e)})
 
 
+def _team_members():
+    """Every account the manager panel manages: cashiers, kitchen and marketing."""
+    from django.contrib.auth.models import User
+    return User.objects.filter(
+        Q(is_staff=True) | Q(groups__name__in=ROLE_GROUPS.values()), is_superuser=False
+    ).distinct()
+
+
+@login_required(login_url='manager_login')
+@require_http_methods(["POST"])
+def change_staff_role(request, user_id):
+    """Move a team member to another access level. Takes effect on their next click."""
+    if not request.user.is_superuser:
+        return JsonResponse({'success': False, 'message': 'Unauthorized'}, status=403)
+
+    role = request.POST.get('role')
+    if role not in ROLE_LABELS:
+        return JsonResponse({'success': False, 'message': 'Unknown role'}, status=400)
+    user = _team_members().filter(id=user_id).first()
+    if user is None:
+        return JsonResponse({'success': False, 'message': 'Staff user not found'}, status=404)
+    _set_role(user, role)
+    return JsonResponse({'success': True, 'message': f'Access level changed to {ROLE_LABELS[role]}'})
+
+
 @login_required(login_url='manager_login')
 @require_http_methods(["POST"])
 def delete_staff_user(request, user_id):
@@ -1464,11 +1548,7 @@ def delete_staff_user(request, user_id):
     from django.contrib.auth.models import User
     
     try:
-        user = (
-            User.objects.filter(Q(is_staff=True) | Q(groups__name=MARKETING_GROUP), is_superuser=False)
-            .distinct()
-            .get(id=user_id)
-        )
+        user = _team_members().get(id=user_id)
         username = user.username
         user.delete()
         
@@ -1484,15 +1564,6 @@ def delete_staff_user(request, user_id):
 
 
 # ============= MARKETING (PROMOTIONS) =============
-
-MARKETING_GROUP = 'Marketing'
-
-
-def _marketing_group():
-    from django.contrib.auth.models import Group
-    group, _ = Group.objects.get_or_create(name=MARKETING_GROUP)
-    return group
-
 
 def is_marketing_user(user):
     """Marketing team members, plus managers, who can do everything."""

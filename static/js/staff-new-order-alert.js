@@ -111,7 +111,7 @@
             <li>
                 <span class="new-order-alert-table">${order.table ? 'Table ' + order.table : 'Takeaway'}</span>
                 <span class="new-order-alert-number">${order.order_number}</span>
-                <span class="new-order-alert-total">$${order.total}</span>
+                ${order.total === null ? '' : `<span class="new-order-alert-total">$${order.total}</span>`}
             </li>
         `).join('');
 

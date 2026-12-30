@@ -61,6 +61,7 @@ urlpatterns = [
     path('manager/logout/', views.manager_logout, name='manager_logout'),
     path('manager/panel/', views.manager_panel, name='manager_panel'),
     path('manager/create-staff-user/', views.create_staff_user, name='create_staff_user'),
+    path('manager/change-role/<int:user_id>/', views.change_staff_role, name='change_staff_role'),
     path('manager/delete-staff-user/<int:user_id>/', views.delete_staff_user, name='delete_staff_user'),
 
     # Marketing team: promotions only

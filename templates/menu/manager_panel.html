@@ -274,10 +274,11 @@
                     <i class="fas fa-user-tag"></i> Access Level *
                 </label>
                 <select class="form-control" id="role" name="role" aria-describedby="role-help">
-                    <option value="staff" selected>Staff &mdash; orders, kitchen and menu</option>
+                    <option value="cashier" selected>Cashier &mdash; orders, payments and reports</option>
+                    <option value="kitchen">Kitchen &mdash; kitchen screen only</option>
                     <option value="marketing">Marketing &mdash; website promotions only</option>
                 </select>
-                <small id="role-help" class="text-muted">Marketing users can only sign in at <a href="{% url 'marketing_login' %}">/marketing/login/</a> and manage promotions.</small>
+                <small id="role-help" class="text-muted">Cashier and kitchen sign in at <a href="{% url 'staff_login' %}">/staff/login/</a>. Marketing users can only sign in at <a href="{% url 'marketing_login' %}">/marketing/login/</a> and manage promotions.</small>
             </div>
 
             <div class="row">
@@ -353,7 +354,7 @@
                             <th>Username</th>
                             <th>Name</th>
                             <th>Email</th>
-                            <th>Status</th>
+                            <th>Access level</th>
                             <th>Actions</th>
                         </tr>
                     </thead>
@@ -372,9 +373,12 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    <span class="staff-badge">
-                                        <i class="fas fa-check-circle"></i> Active
-                                    </span>
+                                    <select class="form-control" aria-label="Access level for {{ staff.username }}"
+                                            onchange="changeRole({{ staff.id }}, this)">
+                                        {% for value, label in role_choices %}
+                                            <option value="{{ value }}"{% if value == staff.role %} selected{% endif %}>{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
                                 </td>
                                 <td>
                                     <button type="button" class="btn-delete" 
@@ -430,9 +434,12 @@
                                     {% endif %}
                                 </td>
                                 <td>
-                                    <span class="staff-badge" style="background: #fdf0d2; color: #8a5b00;">
-                                        <i class="fas fa-bullhorn"></i> Promotions only
-                                    </span>
+                                    <select class="form-control" aria-label="Access level for {{ member.username }}"
+                                            onchange="changeRole({{ member.id }}, this)">
+                                        {% for value, label in role_choices %}
+                                            <option value="{{ value }}"{% if value == 'marketing' %} selected{% endif %}>{{ label }}</option>
+                                        {% endfor %}
+                                    </select>
                                 </td>
                                 <td>
                                     <button type="button" class="btn-delete"
@@ -479,6 +486,32 @@
             console.error(error);
         });
     });
+
+    function changeRole(userId, select) {
+        const original = Array.from(select.options).find(option => option.defaultSelected);
+        const body = new FormData();
+        body.append('role', select.value);
+        select.disabled = true;
+
+        fetch(`/manager/change-role/${userId}/`, {
+            method: 'POST',
+            headers: {
+                'X-CSRFToken': document.querySelector('[name=csrfmiddlewaretoken]').value
+            },
+            body
+        })
+        .then(response => response.json())
+        .then(data => {
+            if (!data.success) throw new Error(data.message);
+            showNotification(data.message, 'success');
+            setTimeout(() => location.reload(), 1000);
+        })
+        .catch(error => {
+            select.disabled = false;
+            select.value = original.value;
+            showNotification(error.message || 'Error changing access level', 'error');
+        });
+    }
 
     function deleteStaffUser(userId, username) {
         if (!confirm(`Are you sure you want to delete "${username}"?`)) {

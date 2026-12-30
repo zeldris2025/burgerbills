@@ -463,7 +463,7 @@ class PayAtCounterWorkflowTests(TestCase):
 		self.table = Table.objects.create(number=93)
 		self.order = Order.objects.create(order_number="ORD-PAY", table=self.table, total_amount="12.00")
 		OrderItem.objects.create(order=self.order, menu_item=None, quantity=1, unit_price="12.00")
-		self.staff = get_user_model().objects.create_user(username="cashier", password="password", is_staff=True)
+		self.staff = get_user_model().objects.create_superuser(username="cashier", password="password")
 
 	def submit(self):
 		self.client.get(reverse("table_menu", args=[self.table.number]), {"access": str(self.table.qr_access_token)})
@@ -572,6 +572,95 @@ def _promotion(title, starts_in=timedelta(days=-1), ends_in=timedelta(days=1), *
 		ends_at=now + ends_in,
 		**extra,
 	)
+
+
+class StaffAccessLevelTests(TestCase):
+	def setUp(self):
+		User = get_user_model()
+		self.manager = User.objects.create_superuser(username="boss", password="password")
+		self.client.force_login(self.manager)
+		for role in ("cashier", "kitchen"):
+			response = self.client.post(reverse("create_staff_user"), {
+				"username": role, "password": "password", "role": role,
+			})
+			self.assertTrue(response.json()["success"])
+		self.client.logout()
+		self.cashier = User.objects.get(username="cashier")
+		self.kitchen = User.objects.get(username="kitchen")
+		self.table = Table.objects.create(number=92)
+
+	def order(self, status):
+		return Order.objects.create(order_number=f"ORD-{status}", table=self.table, status=status, total_amount="12.00")
+
+	def set_status(self, order, status, url_name="staff_update_status"):
+		return self.client.post(
+			reverse(url_name, args=[order.pk]), {"status": status}, content_type="application/json",
+		).status_code
+
+	def test_login_opens_the_right_screen(self):
+		for username, page in (("cashier", "staff_panel"), ("kitchen", "kitchen_panel")):
+			response = self.client.post(reverse("staff_login"), {"username": username, "password": "password"})
+			self.assertRedirects(response, reverse(page))
+			self.client.logout()
+
+	def test_kitchen_only_opens_kitchen_screen(self):
+		order = self.order("ready")
+		self.client.force_login(self.kitchen)
+		for name in ("staff_panel", "staff_reports", "staff_reports_export", "dashboard", "all_orders", "reports", "menu_management"):
+			self.assertRedirects(self.client.get(reverse(name)), reverse("kitchen_panel"))
+		self.assertRedirects(self.client.get(reverse("staff_order_receipt", args=[order.pk])), reverse("kitchen_panel"))
+		self.assertEqual(self.client.get(reverse("staff_new_orders")).status_code, 403)
+		self.assertEqual(self.client.get(reverse("all_orders_table")).status_code, 403)
+		self.assertNotEqual(self.client.get("/admin/").status_code, 200)
+
+		page = self.client.get(reverse("kitchen_panel"))
+		for hidden in ("/dashboard/", "/staff/panel/", "/orders/", "/admin/", "$12.00", "'completed', this", "callCustomer(%d)" % order.pk):
+			self.assertNotContains(page, hidden)
+
+	def test_kitchen_can_only_move_paid_orders_between_preparing_and_ready(self):
+		unpaid, paid = self.order("confirmed"), self.order("preparing")
+		self.client.force_login(self.kitchen)
+		self.assertEqual(self.client.post(reverse("staff_mark_paid", args=[unpaid.pk])).status_code, 403)
+		self.assertEqual(self.set_status(unpaid, "ready"), 409)
+		for url_name in ("staff_update_status", "update_order_status"):
+			self.assertEqual(self.set_status(paid, "ready", url_name), 200)
+			for status in ("completed", "cancelled"):
+				self.assertEqual(self.set_status(paid, status, url_name), 403)
+			self.assertEqual(self.set_status(paid, "preparing", url_name), 200)
+		self.assertEqual(self.set_status(paid, "ready"), 200)
+		self.assertEqual(self.client.post(reverse("staff_call_customer", args=[paid.pk])).status_code, 403)
+
+	def test_cashier_cannot_open_kitchen_but_can_pay_and_mark_ready(self):
+		order = self.order("confirmed")
+		self.client.force_login(self.cashier)
+		self.assertRedirects(self.client.get(reverse("kitchen_panel")), reverse("staff_panel"))
+		self.assertEqual(self.client.get(reverse("kitchen_new_orders")).status_code, 403)
+		self.assertRedirects(self.client.get(reverse("menu_management")), reverse("staff_panel"))
+		page = self.client.get(reverse("staff_panel"))
+		for hidden in ("/staff/kitchen/", "/menu-management/", 'href="/admin/"'):
+			self.assertNotContains(page, hidden)
+		self.assertEqual(self.client.post(reverse("staff_mark_paid", args=[order.pk])).status_code, 200)
+		self.assertEqual(self.set_status(order, "ready"), 200)
+		self.assertEqual(self.set_status(order, "completed"), 200)
+
+	def test_manager_opens_both_and_changes_roles(self):
+		url = reverse("change_staff_role", args=[self.cashier.pk])
+		self.client.force_login(self.cashier)
+		self.assertEqual(self.client.post(url, {"role": "kitchen"}).status_code, 403)
+
+		self.client.force_login(self.manager)
+		for name in ("staff_panel", "kitchen_panel", "menu_management"):
+			self.assertEqual(self.client.get(reverse(name)).status_code, 200)
+		self.assertEqual(self.client.post(url, {"role": "owner"}).status_code, 400)
+		self.assertEqual(
+			self.client.post(reverse("change_staff_role", args=[self.manager.pk]), {"role": "kitchen"}).status_code, 404,
+		)
+		for role, page in (("kitchen", "kitchen_panel"), ("cashier", "staff_panel")):
+			self.client.force_login(self.manager)
+			self.assertTrue(self.client.post(url, {"role": role}).json()["success"])
+			self.assertContains(self.client.get(reverse("manager_panel")), f'<option value="{role}" selected>')
+			self.client.force_login(self.cashier)
+			self.assertEqual(self.client.get(reverse(page)).status_code, 200)
 
 
 class MarketingAccessTests(TestCase):
